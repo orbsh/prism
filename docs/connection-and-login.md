@@ -10,7 +10,7 @@ prism 的页面是一份**bundle**（`crates/prism/src/assets.rs`：`/` 答 `<ro
 - 没有可用 token → **当场铸一个新 device 和一个新 token**（所以客户端永远带着"下次能交回来的东西"离开）；
 - 超过 idle 窗口 → 以匿名连接，但 device id 保留（别名活着、权限没了），并 `say(NOTICE_EVENT, {reason:"idle"})` 告诉页面。
 
-已裁决要把这段前半移出渲染器（fluxen ADR-0046）：boot 不再读页面地址的 `?token=` / `?codec=`，
+闭环靠渲染器的槽钩子（fluxen ADR 0047）：页面 `hooks.slots["ui:token"]` 观察这个槽，订阅时补发当前值——这一点是必须的，因为 prism 在连接期就把它说了，那时页面还没 `mount` 完。已裁决要把这段前半移出渲染器（fluxen ADR-0046）：boot 不再读页面地址的 `?token=` / `?codec=`，
 改由宿主在 `mount(el, {codec, token, query})` 里显式给；渲染器只拼接、不解释。届时这条链只剩
 "宿主给它什么，它就用什么"，而 prism 的部署页面必须自己把 token 带回来。
 
