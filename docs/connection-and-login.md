@@ -10,6 +10,10 @@ prism 的页面是一份**bundle**（`crates/prism/src/assets.rs`：`/` 答 `<ro
 - 没有可用 token → **当场铸一个新 device 和一个新 token**（所以客户端永远带着"下次能交回来的东西"离开）；
 - 超过 idle 窗口 → 以匿名连接，但 device id 保留（别名活着、权限没了），并 `say(NOTICE_EVENT, {reason:"idle"})` 告诉页面。
 
+已裁决要把这段前半移出渲染器（fluxen ADR-0046）：boot 不再读页面地址的 `?token=` / `?codec=`，
+改由宿主在 `mount(el, {codec, token, query})` 里显式给；渲染器只拼接、不解释。届时这条链只剩
+"宿主给它什么，它就用什么"，而 prism 的部署页面必须自己把 token 带回来。
+
 ## 二、连接：服务端先铺三层，才轮到 booth
 
 `serve()`（`crates/prism/src/ui.rs:606`）在**读客户端第一个字节之前**依次说三层东西，顺序本身就是设计（注释原文："THE FRAME COMES FIRST"，ADR-0019）：
