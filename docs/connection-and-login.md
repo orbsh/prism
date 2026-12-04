@@ -110,6 +110,32 @@ booth 只做两件事：给一个 `user id`，画一块面。prism 的 `identity
 | 账号资料 | booth 自己的表（`Account` ns 50、`Credential` ns 55） | 账号名只在 venue 的注册表里，booth 不复制 |
 | 台账 | `identity::Registry`（okm） | token、device、user、活动时间 |
 
-## 七、和 reflux 的差别（一句话）
+## 七、和 reflux 的对照：谁先说话
 
-prism 的连接**带着身份出生、由服务端铺开**；reflux 的连接**默认匿名、由页面报出自己的世界**。前者步骤更多但全在一个函数里；后者的复杂度在边界上。两边的登录问答是同一个四边形：**声明决定谁要人 → 投递前拦 → 一个可替换的验证口子 → 凭证与服务端注册表**。
+prism 的连接**带着身份出生、由服务端铺开**；reflux 的连接**默认匿名、由页面报出自己的世界**。prism 那一侧是一段顺序固定的服务端仪式（第一、二节），reflux 那一侧摊成客户端六件与服务端四步——步数相当，差别不在步数，在**发起者与信息的归属**。
+
+**reflux 那一半**（`www/static/reflux.js`、`reflux/application.py`、`www/index.html`）：
+
+- 客户端 runtime 的 `start()` 先确认 `window.fluxen.send` 在——那是它与渲染器之间唯一的把手，由渲染器的第一次渲染给出，早于它调用会抛错、整页静默空白；随后接 `popstate` → 上行 `reflux:nav`；给 `#main` 挂 `MutationObserver` → `mirror()`（读 `reflux:path` / `reflux:title` / `reflux:token` 三个 DOM 标记，写地址栏、标题、`localStorage`）；首屏跑一次 `mirror()` 与 `paint()`（把渲染器镜像到文档根上的 `data-accent` / `data-round` 落成 `:root` 变量），再观察这两个属性。
+- `reflux:hello` 不在 `start()` 里，挂在 `BOOT.hooks.open`：每一条新连接说一次 `{path, query?, token?}`，`path` 是换算过的应用路径。重连是另一次握手，服务端那时不认识旧 socket，所以每次都要重说。
+- 服务端 `_on_hello` 四步：`location_of(frame)` 定 path 与 query；`_adopt` 把 token 换成 user（认不出就匿名，不报错——过期的凭证什么也没换来，不是错误）；`request_draw` 并 await，第一帧就是这一页；首次连接再 `announce("connect", …)`，交给应用自己的钩子。
+
+**三条结构性原因。**
+
+- **身份在哪一刻确定**：prism 的连接带着身份出生——token 走在 HTTP 握手里，服务端解析完才进 WS 处理器；连不认识的访问者也当场得到一个属于他自己的 device 和 token。reflux 的连接默认没有身份：token 只存在浏览器的 `localStorage`，而渲染器不把下行帧暴露给 runtime——runtime 看不见帧，只看得见 DOM 标记。于是"把凭证交上去"只有页面能做，服务端也只在登录之后才铸 token，并用标记发回；方向是反的：prism 从服务端往页面发，reflux 从页面往服务端报。
+- **URL 归谁**：prism 的路由是 island，属于部署事实（`shell.islands()` 加上这个账号上次站的岛，`registry.last_island`），服务端自己挑；上次那个岛不在这个 frame 里时它会打一行日志说明为什么退回第一个。客户端不必说自己在哪，因为它没有"自己"。reflux 的路由属于应用与浏览器：深链、刷新、后退/前进都由地址栏发起，服务端在 hello 之前无从得知；`where()` 必须问浏览器，而 `reflux:path` 标记又把服务端的答案写回地址栏——同一条信息两个方向各写一次，换算收敛在 `toApp` / `toBrowser` 两个函数里。
+- **渲染器暴露什么面**：prism 的渲染器在进程内（Rust），连接时可以 `say` 一帧、`ui_frames` 一组，想推什么推什么。reflux 的 runtime 在渲染器**外面**，只有两个口子：`send()` 上行、DOM 标记下行。客户端知道的每一件事因此都要走三手——标记、runtime 读、再上行或存储——`mirror()` / `adoptToken()` / `paint()` 是同一条边界的三次绕行。
+
+**各自的代价。**
+
+- prism 必须对一条还没说话的连接做出决定：发哪个岛、发什么凭证、要不要告诉它过期。为此要有 per-device 登记、积压帧队列、活动时钟——都是服务端长期持有的状态。
+- reflux 的初始化成了**两方协议**：页面 runtime 与 `_on_hello` 的时序必须对。`window.fluxen.send` 由渲染器第一次渲染时才发布（挂载是排队的），runtime 早于它启动就抛错、整页静默空白；`index.html` 现在等那个把手出现再交班——修的是一个假设，不是一段逻辑。
+- 还有一处轻微重复：path 有两条写者（服务端标记、浏览器历史）。这不是疏忽，是两方协议的自然产物；把换算压进一个函数已经是在付账，而不是免账。
+
+**能简化吗。**
+
+- 把 reflux 的 hello 挪进握手（path 与 token 走 query）技术上可行：`index.html` 里 `location` 与 `localStorage` 都拿得到。但每次 `popstate` 要么重连、要么仍然需要第二条通道；而且 `<base>` 前缀换算会跑进 URL，变成服务端要解析的字符串。把"一帧上行"换成"一次重连"，不值。
+- 把 prism 那套搬到 reflux，前提是服务端知道"这个设备现在在哪一页"——它不知道，除非客户端说。所以 hello 不是复杂度失控，是信息归属的必然结果。
+- 真正还能省的是 reflux 侧的下行通道：`mirror()` 的三个标记是 runtime 唯一的下行。渲染器若肯让出一块面（页面挂载完成时的一次性回调，或者一个"这一帧画完了"的事件），就能少一个 `MutationObserver`，也能让"什么时候可以 `start()`"不再靠轮询。这是跨仓改动，值不值单说。
+
+登录问答两边是同一个四边形：**声明决定谁要人 → 投递前拦 → 一个可替换的验证口子 → 凭证与服务端注册表**。reflux 侧的形状见 [reflux 的连接与登录](https://github.com/orbsh/reflux/blob/main/docs/connection-and-login.md)。
