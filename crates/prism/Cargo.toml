@@ -11,11 +11,11 @@ prism-protocol = { path = "../prism-protocol" }
 # storage, not aura's (aura sees identity only as payload metadata).
 okm-core = { git = "https://github.com/orbsh/okm", branch = "main", features = ["fjall"] }
 argon2 = "0.5"
-aura-booth = { path = "../../../aura/crates/booth" }
-aura-engine = { path = "../../../aura/crates/engine" }
+aura-booth = { git = "https://github.com/orbsh/aura", branch = "main" }
+aura-engine = { git = "https://github.com/orbsh/aura", branch = "main" }
 # The bin chooses the engine's storage (PRISM_ENGINE): `Engine::start` takes aura's config
 # type, so the venue names it here rather than growing a second, prism-shaped copy.
-aura-config = { path = "../../../aura/crates/config" }
+aura-config = { git = "https://github.com/orbsh/aura", branch = "main" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The CONTENT codec (gravity ADR-0013): a booth may hand over its frame CBOR-encoded,
@@ -30,21 +30,21 @@ base64 = "0.22"
 # never the token (ADR-0003) — high entropy means no KDF is needed for it.
 sha2 = "0.10"
 hex = "0.4"
-aura-realm = { path = "../../../aura/crates/realm" }
-gravity-booth = { path = "../../../gravity/crates/booth" }
-effector-protocol = { path = "../../../effector/crates/protocol" }
+aura-realm = { git = "https://github.com/orbsh/aura", branch = "main" }
+gravity-booth = { git = "https://github.com/orbsh/gravity", branch = "main" }
+effector-protocol = { git = "https://github.com/orbsh/effector", branch = "main" }
 # The renderer's wire (ADR-0017 §8): prism speaks fluxen's `content` on the /channel leg —
 # the action list down, `Outflow` up — so the shapes are the renderer's types, not a paraphrase.
-content = { path = "../../../fluxen/crates/content" }
+content = { git = "https://github.com/orbsh/fluxen", branch = "main" }
 serde_yaml = "0.9"
 
 [dev-dependencies]
 tempfile = "3"
-mem-server = { path = "../../../krystallizer/crates/mem-server" }
+mem-server = { git = "https://github.com/orbsh/krystallizer", branch = "main" }
 axum = "0.8"
 tokio-tungstenite = { version = "0.24", features = ["handshake"] }
-effector-runtime = { path = "../../../effector/crates/runtime" }
-effector-config = { path = "../../../effector/crates/config" }
+effector-runtime = { git = "https://github.com/orbsh/effector", branch = "main" }
+effector-config = { git = "https://github.com/orbsh/effector", branch = "main" }
 # The e2e fixtures declare their k10r rows over the real HTTP doors. Async on
 # purpose: a blocking client inside the test's own runtime blocks the executor the
 # server side runs on, and the test hangs instead of failing (0.12, rustls: no

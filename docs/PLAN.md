@@ -30,6 +30,7 @@ Nothing. OAuth2's redirect leg is out of scope by ruling: it needs a renderer "l
 
 ## Where to read the reasons
 
+- how this repo depends on its siblings — [ADR-0024](adr/0024-dependencies-follow-main.md): `git` + `branch = "main"` for every cross-repo dependency, the workspace's own members by path, and a `[patch]` only for verifying an unpushed sibling
 - the venue's model: participants, what addresses what, the connection lifecycle, islands — `docs/MODELING.md`
 - the connection plane, identity, and the renderer leg — [ADR-0017](adr/0017-prism-connection-plane.md)
 - what a device is not — [ADR-0018](adr/0018-device-is-not-a-channel.md)
