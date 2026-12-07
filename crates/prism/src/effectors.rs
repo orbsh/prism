@@ -3,8 +3,8 @@
 //! connection plane — and register into the realm's effector table by
 //! node alias. Semantics are aura's dial-in gateway unchanged (the
 //! mount moves the door, not the room): `Frame::Register` first, then
-//! Result correlation against `pending_remote` and ctx-bridge Host
-//! frames resolved through `aura_engine::host_wire`.
+//! Result correlation against the NODE's own pending table (`aura_realm::pool`) and
+//! ctx-bridge Host frames resolved through `aura_engine::host_wire`.
 //!
 //! Path-vs-frame identity: the URL segment IS the alias claim, and the
 //! Register frame repeats it — the two must agree (one fact, stated
@@ -31,16 +31,18 @@ use tokio_tungstenite::tungstenite::Message;
 /// NOT look at the instance key: that key's shape is ADR-0018's vocabulary and belongs to the
 /// layer that defines it, not to the resource door — the same door was reading it twice, once per
 /// arm, and both copies broke as soon as a mount instance carried a call instead of a turn.
-async fn owner_of_call(realm: &aura_realm::SharedRealm, call_id: &str) -> Option<okm_core::Uuid7> {
+async fn owner_of_call(
+    realm: &aura_realm::SharedRealm,
+    node_alias: &str,
+    call_id: &str,
+) -> Option<okm_core::Uuid7> {
     let owner = {
-        realm
-            .lock()
-            .await
-            .pending_remote
-            .get(call_id)
-            .and_then(|p| p.owner.clone())
+        let r = realm.lock().await;
+        r.pool.pending_owner(node_alias, call_id)
     };
-    owner.and_then(|text| text.parse::<okm_core::Uuid7>().ok())
+    owner
+        .flatten()
+        .and_then(|text| text.parse::<okm_core::Uuid7>().ok())
 }
 
 /// Answer a refused claim with the reason, then let the caller close. Best-effort by
@@ -287,8 +289,13 @@ pub(crate) async fn serve_mounted(
         let Message::Text(text) = msg? else { continue };
         match serde_json::from_str::<Frame>(&text)? {
             Frame::Result(result) => {
-                let mut r = realm.lock().await;
-                if let Some(pending) = r.pending_remote.remove(&result.call_id) {
+                // The table is the NODE's, not a realm's: one socket answers calls made from
+                // every realm the engine has, including a realm minted for a job.
+                let pool = {
+                    let r = realm.lock().await;
+                    r.pool.clone()
+                };
+                if let Some(pending) = pool.taken(&node_alias, &result.call_id) {
                     let _ = pending.reply.send(result.outcome);
                 }
                 // Unknown call_id: the caller timed out — drop the late
@@ -310,7 +317,7 @@ pub(crate) async fn serve_mounted(
                 kind,
                 write,
             } => {
-                let owner = owner_of_call(&realm, &call_id).await;
+                let owner = owner_of_call(&realm, &node_alias, &call_id).await;
                 let registry = { realm.lock().await.resources.clone() };
                 let tx = tx.clone();
                 tokio::spawn(async move {
@@ -363,13 +370,14 @@ pub(crate) async fn serve_mounted(
                 // deadline. The loop's job is correlation, not resolution.
                 let realm = realm.clone();
                 let tx = tx.clone();
+                let pool = {
+                    let r = realm.lock().await;
+                    r.pool.clone()
+                };
+                let alias = node_alias.clone();
+                let call_id = call.call_id.clone();
                 tokio::spawn(async move {
-                    let instance = {
-                        let r = realm.lock().await;
-                        r.pending_remote
-                            .get(&call.call_id)
-                            .map(|p| p.instance.clone())
-                    };
+                    let instance = pool.pending_instance(&alias, &call_id);
                     let outcome = match instance {
                         Some(inst) => {
                             aura_engine::host_wire::resolve_host_call(&realm, &inst, &call.op).await
