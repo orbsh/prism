@@ -288,6 +288,7 @@ async fn connect_is_an_event_and_the_application_answers_it() {
                 resolution: aura_booth::RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             }],
             concurrency: aura_booth::Concurrency::Queued,
         })
@@ -409,6 +410,7 @@ async fn a_disconnect_is_a_fact_for_the_application() {
                 resolution: aura_booth::RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             }],
             concurrency: aura_booth::Concurrency::Queued,
         })
@@ -1127,6 +1129,7 @@ async fn a_probe_is_answered_but_is_not_an_event_and_not_activity() {
                 resolution: aura_booth::RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             }],
             concurrency: aura_booth::Concurrency::Queued,
         })

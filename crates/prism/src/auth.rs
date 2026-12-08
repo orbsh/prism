@@ -199,6 +199,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 resolution: RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             },
             ReceiveDecl {
                 event: LOGIN_FACT.to_string(),
@@ -206,6 +207,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 resolution: RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             },
             ReceiveDecl {
                 event: LOGOUT_FACT.to_string(),
@@ -213,6 +215,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 resolution: RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             },
             ReceiveDecl {
                 event: AUTH_REQUIRED.to_string(),
@@ -220,6 +223,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 resolution: RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             },
         ],
         concurrency: Concurrency::Queued,

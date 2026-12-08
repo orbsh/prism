@@ -94,6 +94,7 @@ async fn boot(app: &str) -> (SocketAddr, Arc<Gateway>) {
                 resolution: RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             }],
             concurrency: aura_booth::Concurrency::Queued,
         };

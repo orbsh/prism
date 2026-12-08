@@ -31,12 +31,17 @@ async fn main() -> anyhow::Result<()> {
     let engine_config = match (want.as_str(), cfg!(feature = "fjall")) {
         ("memory", _) => aura_config::EngineConfig {
             code_base_url: Some(code_base.clone()),
+            // The venue's own declaration to its booths (ADR-0061 §3): the marker every UI-facing
+            // name carries. It travels as a fact, so a booth-side SDK never hardcodes it and a
+            // second venue can choose its own.
+            venue: Some(serde_json::json!({ "ui": prism::ui::UI_PREFIX })),
             ..Default::default()
         },
         ("fjall", true) => aura_config::EngineConfig {
             engine: aura_config::Engine::Fjall,
             data_dir: Some(std::path::Path::new(&dir).join("engine")),
             code_base_url: Some(code_base.clone()),
+            venue: Some(serde_json::json!({ "ui": prism::ui::UI_PREFIX })),
             ..Default::default()
         },
         ("fjall", false) => anyhow::bail!("PRISM_ENGINE=fjall needs this build's `fjall` feature"),

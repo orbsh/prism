@@ -123,7 +123,11 @@ pub const PAGE_SLOT: &str = "page";
 
 /// The marker on every UI-facing name, both directions (ADR 0023's rule applied here): a page
 /// may only ever address, and be addressed by, `ui:<name>`. Anything else is internal.
-pub(crate) const UI_PREFIX: &str = "ui:";
+///
+/// Public because it is the venue's own declaration to the booths it hosts (ADR-0061 §3): the
+/// engine config carries it as a venue fact, and a booth-side SDK builds the names it must speak
+/// from it. One spelling, one owner.
+pub const UI_PREFIX: &str = "ui:";
 
 /// One renderer connection: its writer channel and the auth field a `login` writes. The
 /// table lives on [`Gateway`] so the acts that must reach every leg (revocation) see it.
@@ -260,6 +264,7 @@ pub(crate) async fn install(
             // The venue's own fan-out is public: the gate it enforces is on the events it
             // delivers, never on the act of delivering them.
             auth: false,
+            delivery: aura_booth::Delivery::Durable,
         }],
         concurrency: aura_booth::Concurrency::Queued,
     };

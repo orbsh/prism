@@ -80,6 +80,7 @@ pub(crate) async fn install(engine: &aura_engine::Engine) {
                 // plane's admin face, so an anonymous connection is refused before delivery (the
                 // venue checks the declaration, not the booth).
                 auth: true,
+                delivery: aura_booth::Delivery::Durable,
             },
             // WHERE THE PERSON WALKED, in the same broadcast every region gets. Without this the
             // page exists in the navigation and nowhere else: a tab that opens onto nothing.
@@ -89,6 +90,7 @@ pub(crate) async fn install(engine: &aura_engine::Engine) {
                 resolution: aura_booth::RouteResolution::Singleton,
                 wildcard: false,
                 auth: false,
+                delivery: aura_booth::Delivery::Durable,
             },
         ],
         concurrency: aura_booth::Concurrency::Queued,
