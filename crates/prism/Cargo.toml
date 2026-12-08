@@ -33,6 +33,9 @@ hex = "0.4"
 aura-realm = { git = "https://github.com/orbsh/aura", branch = "main" }
 gravity-booth = { git = "https://github.com/orbsh/gravity", branch = "main" }
 effector-protocol = { git = "https://github.com/orbsh/effector", branch = "main" }
+# The shipped page is checked at boot (`pages::install`): a script booth registers without its
+# schema being read, so the venue is the only place a broken page can fail loudly.
+effector-runtime = { git = "https://github.com/orbsh/effector", branch = "main" }
 # The renderer's wire (ADR-0017 §8): prism speaks fluxen's `content` on the /channel leg —
 # the action list down, `Outflow` up — so the shapes are the renderer's types, not a paraphrase.
 content = { git = "https://github.com/orbsh/fluxen", branch = "main" }
@@ -43,7 +46,6 @@ tempfile = "3"
 mem-server = { git = "https://github.com/orbsh/krystallizer", branch = "main" }
 axum = "0.8"
 tokio-tungstenite = { version = "0.24", features = ["handshake"] }
-effector-runtime = { git = "https://github.com/orbsh/effector", branch = "main" }
 effector-config = { git = "https://github.com/orbsh/effector", branch = "main" }
 # The e2e fixtures declare their k10r rows over the real HTTP doors. Async on
 # purpose: a blocking client inside the test's own runtime blocks the executor the

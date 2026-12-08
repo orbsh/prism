@@ -55,6 +55,8 @@ async fn main() -> anyhow::Result<()> {
     // The shipped auth booth: the verbs stay here, the proof lives behind one call.
     Gateway::with_auth(&engine, &registry).await?;
     Gateway::with_echoes(&engine).await?;
+    // The venue's pages (ADR-0061): booths declare them; the gateway only routes and prefixes.
+    prism::pages::install(&engine, &prism::ui::facts()).await?;
     // The node mounts (ADR-0001) — installed after construction, because the table lives on the
     // gateway (ADR-0021), and derived from PRISM_LANGUAGES × the approved rows (ADR-0022).
     // The trust posture is DECLARED, never defaulted (ADR-0015 §7):

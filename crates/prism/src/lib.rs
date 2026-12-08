@@ -76,6 +76,7 @@ pub mod effectors;
 pub mod identity;
 pub mod mounts;
 pub mod nodes;
+pub mod pages;
 pub mod resources_ui;
 pub mod shell;
 pub mod ui;
