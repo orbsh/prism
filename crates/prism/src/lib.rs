@@ -447,20 +447,20 @@ impl Gateway {
 
     /// Install the claim index the booths declared (ADR-0060): a derived view, set once at boot.
     pub fn set_claims(&self, claims: pages::Claims) {
-        *self.claims.write().expect("claims lock") = claims;
+        *self.claims.write().unwrap_or_else(|e| e.into_inner()) = claims;
     }
 
     /// Whether a page's claim needs a bound user (ADR-0060): the venue gates ABOVE the location
     /// fact, as it gates an event's declaration (ADR-0059).
     pub fn requires_user(&self, path: &str) -> bool {
-        self.claims.read().expect("claims lock").requires_user(path)
+        self.claims.read().unwrap_or_else(|e| e.into_inner()).requires_user(path)
     }
 
     /// Who serves a path, if anyone — the cold-path question routing never asks (ADR-0060).
     pub fn serves(&self, path: &str) -> Option<String> {
         self.claims
             .read()
-            .expect("claims lock")
+            .unwrap_or_else(|e| e.into_inner())
             .serves(path)
             .map(str::to_string)
     }

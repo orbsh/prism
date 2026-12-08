@@ -39,12 +39,11 @@ pub struct Claims {
 
 impl Claims {
     pub fn new() -> Self {
-        let mut claims = Self::default();
         // The venue's own shell is a page like any other: it answers `/` on every connection.
-        claims
-            .add("shell", &[Claim { path: "/".into(), auth: false }])
-            .expect("the shell's own claim cannot collide with itself");
-        claims
+        // Written directly rather than through `add`: there is nothing it could collide with.
+        let mut paths = BTreeMap::new();
+        paths.insert("/".to_string(), ("shell".to_string(), false));
+        Self { paths }
     }
 
     /// Add one booth's claims. A path already owned by another booth is an ERROR that names both:
@@ -108,38 +107,47 @@ pub fn claims_of(schema: &Value) -> Vec<Claim> {
         .unwrap_or_default()
 }
 
-/// The embedded page source: one booth may declare many paths.
+/// Every page booth this binary carries: (booth, language, source). Adding a page is this one
+/// line — the venue registers exactly what is listed here, so "which pages does this build serve"
+/// is answered by reading the table, not by grepping for `install` calls.
 #[cfg(feature = "python")]
-pub const SOURCE: &str = include_str!("../pages/hello.py");
+pub const PAGES: &[(&str, &str, &str)] = &[(PAGE_BOOTH, "python", include_str!("../pages/hello.py"))];
 
-/// Register the shipped page booth.
+/// Register the shipped page booths.
 ///
-/// The source is introspected HERE, before registering: a script booth registers without its
+/// Each source is introspected HERE, before registering: a script booth registers without its
 /// schema being read, so a page that cannot even load would otherwise be a quiet success and a
-/// silent 404 at the first navigation. The venue that ships the page is the one that can check it,
-/// and it has the facts the check needs.
+/// silent 404 at the first navigation. The venue that ships the pages is the one that can check
+/// them, and it has the facts the check needs. Claims from every page go into one index, so two
+/// booths claiming one path is a boot error that names both.
 #[cfg(feature = "python")]
 pub async fn install(engine: &Engine, facts: &serde_json::Value) -> anyhow::Result<Claims> {
-    let schema = effector_runtime::carrier::python::introspect(SOURCE, Some(facts))
-        .map_err(|e| anyhow::anyhow!("the shipped page does not load: {e:#}"))?;
     let mut claims = Claims::new();
-    claims
-        .add(PAGE_BOOTH, &claims_of(&schema))
-        .map_err(|e| anyhow::anyhow!("the shipped page cannot claim its paths: {e}"))?;
-    match engine
-        .register(aura_booth::BoothType::script(PAGE_BOOTH, "python", SOURCE))
-        .await
-    {
-        Ok(()) => println!(
-            "prism: page booth live (`{PAGE_BOOTH}`: {})",
-            claims
-                .paths()
-                .filter(|(_, owner)| *owner == PAGE_BOOTH)
-                .map(|(path, _)| path)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        Err(e) => eprintln!("prism: the page booth did not register: {e} — its paths answer nothing"),
+    for (booth, _language, source) in PAGES {
+        let schema = effector_runtime::carrier::python::introspect(source, Some(facts))
+            .map_err(|e| anyhow::anyhow!("page booth `{booth}` does not load: {e:#}"))?;
+        claims
+            .add(booth, &claims_of(&schema))
+            .map_err(|e| anyhow::anyhow!("page booth `{booth}` cannot claim its paths: {e}"))?;
+    }
+    for (booth, language, source) in PAGES {
+        match engine
+            .register(aura_booth::BoothType::script(*booth, *language, *source))
+            .await
+        {
+            Ok(()) => println!(
+                "prism: page booth live (`{booth}`: {})",
+                claims
+                    .paths()
+                    .filter(|(_, owner)| owner == booth)
+                    .map(|(path, _)| path)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Err(e) => eprintln!(
+                "prism: page booth `{booth}` did not register: {e} — its paths answer nothing"
+            ),
+        }
     }
     Ok(claims)
 }
