@@ -412,7 +412,7 @@ impl Gateway {
             Err(e) => e.into_inner(),
         };
         for conn in conns.values().filter(|c| c.device == device) {
-            let _ = conn.tx.send(frames.clone());
+            ui::deliver(conn, frames.clone());
         }
     }
 
@@ -480,7 +480,8 @@ impl Gateway {
     /// Register a renderer connection; returns its id and the auth field the leg writes.
     pub(crate) fn register_ui(
         &self,
-        tx: mpsc::UnboundedSender<Vec<content::Content<serde_json::Value>>>,
+        tx: mpsc::Sender<Vec<content::Content<serde_json::Value>>>,
+        kill: tokio::sync::watch::Sender<bool>,
         device: identity::DeviceId,
         user0: identity::UserId,
     ) -> (u64, AuthField) {
@@ -493,6 +494,7 @@ impl Gateway {
                 id,
                 ui::UiConn {
                     tx,
+                    kill,
                     device,
                     user: Arc::clone(&user),
                 },
@@ -607,7 +609,7 @@ impl Gateway {
                     continue;
                 }
                 for (_name, ops) in data.iter().chain(drawn.iter()) {
-                    let _ = c.tx.send(ops.clone());
+                    ui::deliver(c, ops.clone());
                 }
             }
         }

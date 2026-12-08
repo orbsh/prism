@@ -162,10 +162,37 @@ pub fn facts() -> serde_json::Value {
 /// table lives on [`Gateway`] so the acts that must reach every leg (revocation) see it.
 pub(crate) struct UiConn {
     /// One message = one action list. Batched because the renderer decodes a list per frame:
-    /// a layout of twelve operations is one message, not twelve.
-    pub tx: mpsc::UnboundedSender<Vec<Content<Value>>>,
+    /// a layout of twelve operations is one message, not twelve. BOUNDED: the plan a page sent is
+    /// an ordered script, so a leg that cannot keep up is closed rather than quietly served a
+    /// subset — a middle-drop would leave a hole no later frame could repair, and there is no
+    /// resync protocol to repair it with.
+    pub tx: mpsc::Sender<Vec<Content<Value>>>,
+    /// Flipped when the leg falls behind: the writer stops, the socket closes, and the page SEES
+    /// that it is gone instead of hanging on a half-live stream.
+    pub kill: tokio::sync::watch::Sender<bool>,
     pub device: identity::DeviceId,
     pub user: crate::AuthField,
+}
+
+/// How many action lists may be waiting for one renderer. A page turn, a field patch and a row
+/// delta are each one list, so this is dozens of interactions of headroom — a leg further behind
+/// than this is not slow, it is gone.
+pub(crate) const FRAME_QUEUE: usize = 64;
+
+/// Hand one action list to a renderer, or close the leg. Returns whether it was taken.
+pub(crate) fn deliver(c: &UiConn, ops: Vec<Content<Value>>) -> bool {
+    match c.tx.try_send(ops) {
+        Ok(()) => true,
+        Err(mpsc::error::TrySendError::Full(_)) => {
+            eprintln!(
+                "prism: renderer {} fell {FRAME_QUEUE} frames behind; closing the leg",
+                c.device
+            );
+            let _ = c.kill.send(true);
+            false
+        }
+        Err(mpsc::error::TrySendError::Closed(_)) => false,
+    }
 }
 
 /// Who an emit is for. The wire names ONE address — a `device` (one connection's name) or a
@@ -616,7 +643,7 @@ pub(crate) fn forward(
         if sender.as_ref() == Some(&here) || !reached(reach.as_ref(), c.device, user) {
             continue;
         }
-        let _ = c.tx.send(ops.clone());
+        deliver(c, ops.clone());
         sent += 1;
     }
 
@@ -650,12 +677,13 @@ pub(crate) async fn serve(
         idle,
     } = identified;
     let (mut write, mut read) = ws.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<Content<Value>>>();
+    let (tx, mut rx) = mpsc::channel::<Vec<Content<Value>>>(FRAME_QUEUE);
+    let (kill, mut killed) = tokio::sync::watch::channel(false);
     // A second, small channel for a TRANSPORT frame: the answer to a probe is an `Outflow`, and the
     // wire's downstream contract is an action list (fluxen ADR 0021 §6). It cannot ride `tx` without
     // lying about its shape, so it arrives already encoded and the same writer still owns the socket.
     let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<Vec<u8>>();
-    let (id, user) = gw.register_ui(tx, device, user0);
+    let (id, user) = gw.register_ui(tx, kill, device, user0);
     // A device whose token still names the account is that account's screen from the first frame;
     // whatever arrived while no screen of theirs was awake is owed to it now.
     if !identity::is_anonymous(user0) {
@@ -702,6 +730,8 @@ pub(crate) async fn serve(
                     // The table dropped our sender — revocation or disconnect — so the socket is done.
                     None => break,
                 },
+                // The venue gave up on this leg (it fell too far behind): close, do not patch up.
+                _ = killed.changed() => break,
                 raw = raw_rx.recv(), if raw_open => match raw {
                     Some(raw) => raw,
                     None => {
@@ -1374,5 +1404,41 @@ mod tests {
         // An unparsable payload is forwarded as it came, never dropped.
         let broken = json!({ "name": "ui:layout", "data": { "$cbor": "not base64!!" } });
         assert_eq!(decode_content(broken.clone()), broken);
+    }
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use super::*;
+    use okm_core::Uuid7 as DeviceId;
+
+    fn conn(cap: usize) -> (UiConn, mpsc::Receiver<Vec<Content<Value>>>, tokio::sync::watch::Receiver<bool>) {
+        let (tx, rx) = mpsc::channel(cap);
+        let (kill, killed) = tokio::sync::watch::channel(false);
+        let one = UiConn {
+            tx,
+            kill,
+            device: DeviceId::now(),
+            user: crate::auth_field(identity::anonymous()),
+        };
+        (one, rx, killed)
+    }
+
+    /// A page's answer is an ordered script: a leg that cannot keep up is closed, never served a
+    /// subset. The queue fills, the kill fires, and the writer's `select` is what turns that into a
+    /// closed socket — no frame is silently dropped in the middle of a plan.
+    #[test]
+    fn a_renderer_that_falls_behind_is_closed_not_quietly_pruned() {
+        let (one, rx, mut killed) = conn(1);
+        assert!(deliver(&one, vec![Content::Empty]), "the first list waits in the queue");
+        assert!(
+            !deliver(&one, vec![Content::Empty]),
+            "the second does not fit, and is refused as a whole"
+        );
+        assert!(
+            *killed.borrow_and_update(),
+            "falling behind closes the leg rather than dropping the frame"
+        );
+        assert_eq!(rx.len(), 1, "what was already queued stays queued");
     }
 }
