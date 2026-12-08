@@ -129,6 +129,35 @@ pub const PAGE_SLOT: &str = "page";
 /// from it. One spelling, one owner.
 pub const UI_PREFIX: &str = "ui:";
 
+/// The variants a page may name, and the class the served sheet gives each — the `variant=` lane's
+/// table (ADR-0061 §4).
+///
+/// The names are the FRAMEWORK sheet's vocabulary: fluxen's `core.css` declares `heading-1..3`,
+/// `muted` and `danger` beside `.text`, and `is-card` is a frame's card (ADR 0057 there). So the
+/// table says only what the sheet already draws — a venue with its own sheet declares its own
+/// table, and the booth code never changes.
+///
+/// It rides the venue's facts (`venue["tokens"]`, [`facts`]): the booth's SDK maps a name to the
+/// class and refuses an unknown name with the set listed. Nothing in the engine reads this.
+pub fn tokens() -> serde_json::Value {
+    serde_json::json!({
+        "text": {
+            "heading-1": "heading-1",
+            "heading-2": "heading-2",
+            "heading-3": "heading-3",
+            "muted": "muted",
+            "danger": "danger",
+        },
+        "frame": { "card": "is-card" },
+    })
+}
+
+/// The venue's facts as the engine carries them (ADR-0061 §3): the UI namespace and the variant
+/// table — both the venue's own words, both needed before a booth's first page is drawn.
+pub fn facts() -> serde_json::Value {
+    serde_json::json!({ "ui": UI_PREFIX, "tokens": tokens() })
+}
+
 /// One renderer connection: its writer channel and the auth field a `login` writes. The
 /// table lives on [`Gateway`] so the acts that must reach every leg (revocation) see it.
 pub(crate) struct UiConn {
