@@ -131,3 +131,37 @@ fn the_page_declares_its_claim_and_its_door() {
     assert!(door.is_object(), "the door is declared beside the claim: {schema}");
     assert_eq!(door["key"], "device", "one instance per screen: {door}");
 }
+
+/// The claim index (ADR-0060): one owner per path, derived from declarations, and the venue's own
+/// shell claims `/` beside them so one table answers what the venue serves.
+#[test]
+fn the_index_names_one_owner_per_path() {
+    use prism::pages::{Claim, Claims};
+
+    let mut index = Claims::new();
+    assert_eq!(index.serves("/"), Some("shell"), "the venue's own page claims /");
+    assert_eq!(index.serves("/hello"), None);
+    index
+        .add("pages", &[Claim { path: "/hello".into(), auth: false }])
+        .unwrap();
+    assert_eq!(index.serves("/hello"), Some("pages"));
+    assert_eq!(index.serves("/nowhere"), None, "a miss is the venue's 404");
+
+    let dup = index.add("other", &[Claim { path: "/hello".into(), auth: false }]);
+    assert!(dup.is_err(), "a second owner is reported, never silently taken");
+    // A boot replay re-declares the same booth's own path: not a collision.
+    index
+        .add("pages", &[Claim { path: "/hello".into(), auth: false }])
+        .unwrap();
+}
+
+#[cfg(feature = "python")]
+#[tokio::test]
+async fn the_shipped_pages_claims_reach_the_index() {
+    let engine = Engine::start(&config()).await.unwrap();
+    let index = prism::pages::install(&engine, &prism::ui::facts())
+        .await
+        .unwrap();
+    assert_eq!(index.serves("/hello"), Some(prism::pages::PAGE_BOOTH));
+    assert_eq!(index.serves("/"), Some("shell"), "and the shell keeps /");
+}

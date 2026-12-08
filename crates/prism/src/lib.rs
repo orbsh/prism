@@ -220,6 +220,9 @@ pub struct Gateway {
     /// caller may therefore address (ADR-0021). A std mutex, not the realm's: written once at
     /// boot, read on a dial and on `/admin/mounts`.
     mounts: std::sync::Mutex<mounts::MountTable>,
+    /// What the venue serves (ADR-0060): derived from the booths' declarations, set once at boot
+    /// by `set_claims`. A cold-path view — the hot path is each booth's own location door.
+    claims: std::sync::RwLock<pages::Claims>,
 }
 
 /// How many increments the venue holds behind the last whole screen before the oldest go.
@@ -436,7 +439,24 @@ impl Gateway {
             // Empty until `install_mounts` runs: a gateway that has not replayed a manifest
             // holds no mounts, and says so rather than pretending to hold the deployment's.
             mounts: std::sync::Mutex::new(mounts::MountTable::default()),
+            // What the venue serves (ADR-0060): the shell's own `/` until the booths' claims
+            // arrive — `set_claims` is the one place they do, at boot, from their declarations.
+            claims: std::sync::RwLock::new(pages::Claims::new()),
         })
+    }
+
+    /// Install the claim index the booths declared (ADR-0060): a derived view, set once at boot.
+    pub fn set_claims(&self, claims: pages::Claims) {
+        *self.claims.write().expect("claims lock") = claims;
+    }
+
+    /// Who serves a path, if anyone — the cold-path question routing never asks (ADR-0060).
+    pub fn serves(&self, path: &str) -> Option<String> {
+        self.claims
+            .read()
+            .expect("claims lock")
+            .serves(path)
+            .map(str::to_string)
     }
 
     /// The node registry over prism's own instance (the approval

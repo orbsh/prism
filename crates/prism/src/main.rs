@@ -56,7 +56,7 @@ async fn main() -> anyhow::Result<()> {
     Gateway::with_auth(&engine, &registry).await?;
     Gateway::with_echoes(&engine).await?;
     // The venue's pages (ADR-0061): booths declare them; the gateway only routes and prefixes.
-    prism::pages::install(&engine, &prism::ui::facts()).await?;
+    let claims = prism::pages::install(&engine, &prism::ui::facts()).await?;
     // The node mounts (ADR-0001) — installed after construction, because the table lives on the
     // gateway (ADR-0021), and derived from PRISM_LANGUAGES × the approved rows (ADR-0022).
     // The trust posture is DECLARED, never defaulted (ADR-0015 §7):
@@ -76,6 +76,7 @@ async fn main() -> anyhow::Result<()> {
         println!("prism: no renderer bundle (PRISM_ASSETS unset) — / serves nothing");
     }
     let gw = Gateway::with_deployment(engine, registry, posture, deployment);
+    gw.set_claims(claims);
     gw.install_mounts().await?;
 
     let addr = std::env::var("PRISM_ADDR").unwrap_or_else(|_| "127.0.0.1:8765".into());

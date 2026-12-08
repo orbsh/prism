@@ -8,11 +8,92 @@
 //! A venue with no python carrier ships no pages, which is a note at boot, not a failure — the
 //! identity, turn and peer legs do not need one.
 
+use std::collections::BTreeMap;
+
 use aura_engine::Engine;
+use serde_json::Value;
 
 /// The booth's name. One page booth may declare many paths; the name is the type the venue
 /// registers, not the page it draws.
 pub const PAGE_BOOTH: &str = "page_hello";
+
+/// One claim: a path and whether it needs a bound user (ADR-0060).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claim {
+    pub path: String,
+    pub auth: bool,
+}
+
+/// The claim index: DERIVED from declarations, answering "what serves this path" (ADR-0060).
+///
+/// It is a cold-path view, not a router: the hot path is the booth's own location door. What it
+/// answers is the two questions routing never asks — whether anyone serves a path, and whether two
+/// booths claim one. The venue's own shell claims `/` beside the booths' claims, so one table says
+/// what the venue serves.
+#[derive(Debug, Clone, Default)]
+pub struct Claims {
+    /// path → the booth that owns it. `BTreeMap` so a listing is in path order.
+    paths: BTreeMap<String, String>,
+}
+
+impl Claims {
+    pub fn new() -> Self {
+        let mut claims = Self::default();
+        // The venue's own shell is a page like any other: it answers `/` on every connection.
+        claims
+            .add("shell", &[Claim { path: "/".into(), auth: false }])
+            .expect("the shell's own claim cannot collide with itself");
+        claims
+    }
+
+    /// Add one booth's claims. A path already owned by another booth is an ERROR that names both:
+    /// one path has one owner, and a silent second owner is a page that answers sometimes.
+    pub fn add(&mut self, booth: &str, claims: &[Claim]) -> Result<(), String> {
+        for claim in claims {
+            if let Some(owner) = self.paths.get(&claim.path) {
+                if owner != booth {
+                    return Err(format!(
+                        "`{}` is claimed by both `{owner}` and `{booth}`",
+                        claim.path
+                    ));
+                }
+                continue;
+            }
+            self.paths.insert(claim.path.clone(), booth.to_string());
+        }
+        Ok(())
+    }
+
+    /// Who serves a path, if anyone. A miss is the venue's 404.
+    pub fn serves(&self, path: &str) -> Option<&str> {
+        self.paths.get(path).map(String::as_str)
+    }
+
+    /// The paths in order — for a listing, never for the hot path.
+    pub fn paths(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.paths
+            .iter()
+            .map(|(path, booth)| (path.as_str(), booth.as_str()))
+    }
+}
+
+/// Read the claims out of an introspected schema (ADR-0060: the SDK declares them).
+pub fn claims_of(schema: &Value) -> Vec<Claim> {
+    schema
+        .get("claims")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| {
+                    let path = entry.get("path")?.as_str()?.to_string();
+                    let auth = entry.get("auth").and_then(Value::as_bool).unwrap_or(false);
+                    Some(Claim { path, auth })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 /// The embedded page source: one booth may declare many paths.
 #[cfg(feature = "python")]
@@ -25,21 +106,33 @@ pub const SOURCE: &str = include_str!("../pages/hello.py");
 /// silent 404 at the first navigation. The venue that ships the page is the one that can check it,
 /// and it has the facts the check needs.
 #[cfg(feature = "python")]
-pub async fn install(engine: &Engine, facts: &serde_json::Value) -> anyhow::Result<()> {
-    effector_runtime::carrier::python::introspect(SOURCE, Some(facts))
+pub async fn install(engine: &Engine, facts: &serde_json::Value) -> anyhow::Result<Claims> {
+    let schema = effector_runtime::carrier::python::introspect(SOURCE, Some(facts))
         .map_err(|e| anyhow::anyhow!("the shipped page does not load: {e:#}"))?;
+    let mut claims = Claims::new();
+    claims
+        .add(PAGE_BOOTH, &claims_of(&schema))
+        .map_err(|e| anyhow::anyhow!("the shipped page cannot claim its paths: {e}"))?;
     match engine
         .register(aura_booth::BoothType::script(PAGE_BOOTH, "python", SOURCE))
         .await
     {
-        Ok(()) => println!("prism: page booth live (`{PAGE_BOOTH}`: /hello)"),
-        Err(e) => eprintln!("prism: the page booth did not register: {e} — /hello answers nothing"),
+        Ok(()) => println!(
+            "prism: page booth live (`{PAGE_BOOTH}`: {})",
+            claims
+                .paths()
+                .filter(|(_, owner)| *owner == PAGE_BOOTH)
+                .map(|(path, _)| path)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Err(e) => eprintln!("prism: the page booth did not register: {e} — its paths answer nothing"),
     }
-    Ok(())
+    Ok(claims)
 }
 
 #[cfg(not(feature = "python"))]
-pub async fn install(_engine: &Engine, _facts: &serde_json::Value) -> anyhow::Result<()> {
+pub async fn install(_engine: &Engine, _facts: &serde_json::Value) -> anyhow::Result<Claims> {
     println!("prism: no python carrier in this build — no pages");
-    Ok(())
+    Ok(Claims::new())
 }

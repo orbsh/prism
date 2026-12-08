@@ -1083,6 +1083,22 @@ async fn dispatch(
                 "data": data,
             });
             gw.emit(&event, envelope).await;
+            // THE CLAIM INDEX ANSWERS WHAT ROUTING DID NOT (ADR-0060): a location whose path no
+            // booth claims has no page, and silence is indistinguishable from one that is slow.
+            // The venue says so on the channel a page already reads; drawing the not-found view
+            // is the page application's job, not a frame the venue would paint over its shell.
+            if other == "location" {
+                let path = data.get("path").and_then(Value::as_str);
+                if let Some(path) = path.filter(|p| gw.serves(p).is_none()) {
+                    say(
+                    gw,
+                    device,
+                    NOTICE_EVENT,
+                        json!({"detail": format!("no page serves {path}")}),
+                    )
+                    .await;
+                }
+            }
         }
     }
 }
