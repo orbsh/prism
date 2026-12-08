@@ -1179,3 +1179,60 @@ async fn a_probe_is_answered_but_is_not_an_event_and_not_activity() {
         "the probe did not hold the window open: {data}"
     );
 }
+
+/// ADR-0060: a page whose claim says `auth` is not drawn for an anonymous device. The venue gates
+/// the navigation ABOVE the fact (nothing reaches the page) and says so twice: the platform's
+/// fact, and a notice for the person.
+#[tokio::test]
+async fn a_page_that_needs_a_user_refuses_an_anonymous_navigation() {
+    let (addr, gw) = boot(Deployment::default()).await;
+    let mut claims = prism::pages::Claims::new();
+    claims
+        .add(
+            "pages",
+            &[prism::pages::Claim {
+                path: "/secret".into(),
+                auth: true,
+            }],
+        )
+        .unwrap();
+    gw.set_claims(claims);
+
+    let mut ws = open_ui(addr).await;
+    read_connected(&mut ws).await;
+    send_uplink(
+        &mut ws,
+        json!({"dest": "location", "data": {"path": "/secret"}}),
+    )
+    .await;
+    let facts = recv_named(&mut ws, ["auth.required", "notice"]).await;
+    assert_eq!(facts["auth.required"]["path"], "/secret");
+    assert_eq!(facts["auth.required"]["event"], "location");
+    let notice = facts["notice"]["bind"]["value"]["default"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        notice.contains("requires a bound user"),
+        "the person is told why: {notice}"
+    );
+}
+
+/// A path nobody claims has no page: the venue says so on the channel the page already reads,
+/// rather than leaving a silent screen that looks like a slow one.
+#[tokio::test]
+async fn a_path_nobody_serves_is_stated_on_the_notice_rack() {
+    let (addr, _gw) = boot(Deployment::default()).await;
+    let mut ws = open_ui(addr).await;
+    read_connected(&mut ws).await;
+    send_uplink(
+        &mut ws,
+        json!({"dest": "location", "data": {"path": "/nowhere"}}),
+    )
+    .await;
+    let (_slot, _name, data) = recv_speech(&mut ws, &["notice"]).await;
+    let notice = data["bind"]["value"]["default"].as_str().unwrap_or_default();
+    assert!(
+        notice.contains("/nowhere"),
+        "the notice names the path: {notice}"
+    );
+}

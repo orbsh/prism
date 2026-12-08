@@ -1060,6 +1060,32 @@ async fn dispatch(
                 realm.stop_interrupt(&target);
                 return;
             }
+            // A PAGE'S POLICY IS ITS CLAIM (ADR-0060). A navigation to a path declared `auth` is
+            // gated the way an event's declaration is: above the fact, so an anonymous device never
+            // puts `ui:location` on the plane for a page it may not see. The page is not told it
+            // was refused — nothing reached it; the platform gets the fact, the person a notice.
+            if other == "location" {
+                if let Some(path) = data.get("path").and_then(Value::as_str) {
+                    if identity::is_anonymous(bound) && gw.requires_user(path) {
+                        eprintln!("prism: `{path}` refused: authentication required");
+                        say(
+                            gw,
+                            device,
+                            crate::auth::AUTH_REQUIRED_FACT,
+                            json!({"event": "location", "path": path}),
+                        )
+                        .await;
+                        say(
+                            gw,
+                            device,
+                            NOTICE_EVENT,
+                            json!({"detail": format!("`{path}` requires a bound user")}),
+                        )
+                        .await;
+                        return;
+                    }
+                }
+            }
             let envelope = json!({
                 "name": event,
                 // WHETHER A FRAME WAS ALREADY DRAWN (ADR-0019). Every delivery says it, not just the

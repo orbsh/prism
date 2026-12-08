@@ -450,6 +450,12 @@ impl Gateway {
         *self.claims.write().expect("claims lock") = claims;
     }
 
+    /// Whether a page's claim needs a bound user (ADR-0060): the venue gates ABOVE the location
+    /// fact, as it gates an event's declaration (ADR-0059).
+    pub fn requires_user(&self, path: &str) -> bool {
+        self.claims.read().expect("claims lock").requires_user(path)
+    }
+
     /// Who serves a path, if anyone — the cold-path question routing never asks (ADR-0060).
     pub fn serves(&self, path: &str) -> Option<String> {
         self.claims

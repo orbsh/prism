@@ -32,8 +32,9 @@ pub struct Claim {
 /// what the venue serves.
 #[derive(Debug, Clone, Default)]
 pub struct Claims {
-    /// path → the booth that owns it. `BTreeMap` so a listing is in path order.
-    paths: BTreeMap<String, String>,
+    /// path → (the booth that owns it, whether it needs a bound user). `BTreeMap` so a listing is
+    /// in path order.
+    paths: BTreeMap<String, (String, bool)>,
 }
 
 impl Claims {
@@ -50,30 +51,42 @@ impl Claims {
     /// one path has one owner, and a silent second owner is a page that answers sometimes.
     pub fn add(&mut self, booth: &str, claims: &[Claim]) -> Result<(), String> {
         for claim in claims {
-            if let Some(owner) = self.paths.get(&claim.path) {
+            if let Some((owner, auth)) = self.paths.get(&claim.path) {
                 if owner != booth {
                     return Err(format!(
                         "`{}` is claimed by both `{owner}` and `{booth}`",
                         claim.path
                     ));
                 }
+                if *auth != claim.auth {
+                    return Err(format!(
+                        "`{}` is declared by `{booth}` both with and without auth",
+                        claim.path
+                    ));
+                }
                 continue;
             }
-            self.paths.insert(claim.path.clone(), booth.to_string());
+            self.paths
+                .insert(claim.path.clone(), (booth.to_string(), claim.auth));
         }
         Ok(())
     }
 
     /// Who serves a path, if anyone. A miss is the venue's 404.
     pub fn serves(&self, path: &str) -> Option<&str> {
-        self.paths.get(path).map(String::as_str)
+        self.paths.get(path).map(|(booth, _)| booth.as_str())
+    }
+
+    /// Whether serving a path needs a bound user (the claim's `auth`, ADR-0060).
+    pub fn requires_user(&self, path: &str) -> bool {
+        self.paths.get(path).map(|(_, auth)| *auth).unwrap_or(false)
     }
 
     /// The paths in order — for a listing, never for the hot path.
     pub fn paths(&self) -> impl Iterator<Item = (&str, &str)> {
         self.paths
             .iter()
-            .map(|(path, booth)| (path.as_str(), booth.as_str()))
+            .map(|(path, (booth, _))| (path.as_str(), booth.as_str()))
     }
 }
 
