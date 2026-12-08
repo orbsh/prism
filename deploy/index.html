@@ -8,8 +8,8 @@
        renderer's dist sits beside it, and every reference is absolute. Drop it in the deployment's
        asset root next to the fluxen bundle (manifest.json + the hashed js/wasm). -->
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/core.css">
-  <link rel="stylesheet" href="/custom.css">
+  <link rel="stylesheet" href="/assets/core.css">
+  <link rel="stylesheet" href="/assets/custom.css">
 </head>
 <body>
   <div id="ui"></div>
@@ -24,6 +24,18 @@
     const token = said || localStorage.getItem(TOKEN_KEY) || "";
     if (said) localStorage.setItem(TOKEN_KEY, said);
 
+    // THE LOCATION FACT (aura ADR-0059 §1): where the page stands, on connect and on popstate.
+    // The venue's own two parameters are the TRANSPORT's, not the page's — a booth must never read
+    // the credential off a location fact — so they are stripped before it is reported. The rest of
+    // the query is the browser's and travels as it stands; nothing is written when it is empty.
+    const where = () => {
+      const query = new URLSearchParams(location.search);
+      query.delete("token");
+      query.delete("codec");
+      const rest = query.toString();
+      return rest ? { path: location.pathname, query: `?${rest}` } : { path: location.pathname };
+    };
+
     const manifest = await (await fetch("/manifest.json")).json();
     const { default: init, mount } = await import("/" + manifest.entry.js);
     await init({ module_or_path: "/" + manifest.entry.wasm });
@@ -34,6 +46,9 @@
       // shell before reading a byte (ui.rs:695-713). One RTT is the price of doing it the other way.
       query: token ? { token } : {},
       hooks: {
+        // Every socket open, reconnects included (fluxen ADR-0047): the venue's first word is where
+        // the page stands, so a reconnect re-states it to a gateway that has never seen this page.
+        open: (send) => send("location", where()),
         // A rotated credential arrives as a `set` into `ui:token` (ui.rs:1080, 1129). The slot reports
         // its newest value once per pass, and the current value is replayed on subscribe - which is what
         // makes this work at all, since prism says it during the connection, before mount returns.
@@ -44,6 +59,13 @@
           },
         },
       },
+    });
+
+    // THE OTHER HALF OF THE LOCATION FACT (ADR-0059 §1): back/forward changes the address without a
+    // click, so the page reports it again. A navigation INTENT is not this — that is an ordinary
+    // event whose answer is a server page turn.
+    addEventListener("popstate", () => {
+      window.fluxen.send("location", where());
     });
 
     // The loop is closed by `hooks.slots` above (fluxen ADR 0047): a reload now finds the rotated token in
