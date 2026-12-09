@@ -65,17 +65,12 @@ async fn mem_server() -> String {
 }
 
 /// A plan that cannot run without a person: one `request`, then the exit.
-const PLAN: &str = r#"{
-    "schema_version": 1,
-    "steps": [
-        { "id": "ask", "kind": "request",
-          "form": { "title": "Which way?", "fields": [
-              { "name": "branch", "type": "choice", "options": ["left", "right"] } ] },
-          "out_edges": [{ "to": "done" }] },
-        { "id": "done", "kind": "end",
-          "inputs": { "answer": "$.ask.branch" } }
-    ]
-}"#;
+///
+/// A score PROGRAM (gravity ADR-0021), not the ordered JSON array this fixture used to spell: a step
+/// is a line, its inputs are edges, and `start` refuses the old shape by name rather than converting
+/// it. A fixture in the old shape never ran a step at all — it parsed to nothing and the refusal came
+/// back to the model as a tool result.
+const PLAN: &str = "ask = request(form: {title: \"Which way?\", fields: [{name: \"branch\", type: \"choice\", options: [\"left\", \"right\"]}]})\ndone = end()\nask -> done<answer|>\n";
 
 /// The model: one round that starts the run, one that says it is waiting. A THIRD
 /// request would be the failure this test exists to catch — the answer is not a
@@ -181,6 +176,33 @@ async fn seed_turn_rows(engine: &aura_engine::Engine, store_url: &str, endpoint:
 async fn read_run(store_url: &str, run_id: u64) -> Value {
     let body = get_json(&format!("{store_url}/runs/37/{run_id}")).await;
     serde_json::from_str(body["doc"].as_str().expect("a document")).expect("a run document")
+}
+
+/// What the run has written so far, one line per record: the journal is the run's own history, and
+/// the store keeps it as opaque bytes (a run is the ENGINE's object, not the corpus's), so a
+/// step-level assertion belongs here rather than in a query.
+///
+/// `park:ask` — the form went out and the run is waiting; `answer:left` — a person said left;
+/// `fired:done:end` — the exit ran.
+fn written(run: &Value) -> Vec<String> {
+    use base64::Engine;
+    use score_core::journal::Record;
+    let raw = run["journal"].as_str().expect("the run carries a journal");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw)
+        .expect("base64");
+    let journal = score_core::journal::read(&bytes).expect("a journal");
+    journal
+        .records
+        .iter()
+        .map(|record| match record {
+            Record::Park(park) => format!("park:{}", park.node),
+            Record::Answer(answer) => format!("answer:{}", answer.value),
+            Record::Fired(entry) => format!("fired:{}:{}", entry.node, entry.op),
+            Record::Yield(_) => "yield".to_string(),
+            Record::From(_) => "from".to_string(),
+        })
+        .collect()
 }
 
 type WsClient =
@@ -308,8 +330,14 @@ async fn an_answer_moves_the_run_and_never_reaches_the_model() {
         "the run says which skill it is: {text}"
     );
     let run: Value = serde_json::from_str(text).unwrap();
-    // An empty log is OMITTED from the document (no `entries` key at all).
-    assert_eq!(run["entries"].as_array().map_or(0, Vec::len), 0, "{run}");
+    // A run that has shown a form and nothing else: the ask fired, the exit did not, and the person
+    // has said nothing yet.
+    assert_eq!(run["rows"], json!(["ask"]), "{run}");
+    assert_eq!(
+        written(&run),
+        vec!["park:ask".to_string()],
+        "the form is out and the run is waiting on it: {run}"
+    );
 
     // THE ANSWER. Addressed by the form's own id; the model is not in this at all. The payload is
     // the FIELD MAP a form's uplink carries — `{field: {data, payload}}`, where `data` is what the
@@ -319,7 +347,7 @@ async fn an_answer_moves_the_run_and_never_reaches_the_model() {
         &mut ws,
         &prism_protocol::Frame::new(
             "ui:run.answer",
-            json!({ "id": format!("{run_id}/ask/0/0"), "branch": { "data": "left" } }),
+            json!({ "id": format!("{run_id}/ask"), "branch": { "data": "left" } }),
         ),
     )
     .await;
@@ -328,7 +356,7 @@ async fn an_answer_moves_the_run_and_never_reaches_the_model() {
     // Reads are bounded: a door that never answers must fail the test, not hang it.
     let mut moved = read_run(&store_url, run_id).await;
     for _ in 0..50 {
-        if moved["entries"].as_array().map(Vec::len).unwrap_or(0) >= 2 {
+        if written(&moved).iter().any(|w| w.starts_with("fired:")) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -336,17 +364,17 @@ async fn an_answer_moves_the_run_and_never_reaches_the_model() {
     }
 
     let run = moved;
-    let entries = run["entries"].as_array().unwrap();
-    let steps: Vec<&str> = entries
-        .iter()
-        .map(|e| e["step"].as_str().unwrap_or(""))
-        .collect();
-    assert_eq!(
-        steps,
-        vec!["ask", "done"],
-        "the answer, then the exit: {run}"
+    let lines = written(&run);
+    assert!(
+        lines
+            .iter()
+            .any(|w| w.starts_with("answer:") && w.contains("left")),
+        "the person's word reached the run: {lines:?} in {run}"
     );
-    assert_eq!(entries[0]["output"]["branch"], "left", "{run}");
+    assert!(
+        lines.contains(&"fired:done:end".to_string()),
+        "the answer moved the run to its exit: {lines:?} in {run}"
+    );
 
     // And the model was asked TWICE — the answer added no round.
     assert_eq!(seen.lock().unwrap().len(), 2);

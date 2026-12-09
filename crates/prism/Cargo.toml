@@ -43,6 +43,10 @@ serde_yaml = "0.9"
 
 [dev-dependencies]
 tempfile = "3"
+# The run's journal, decoded in the test: a run's step order is the ENGINE's fact, and the store
+# keeps it as opaque bytes (gravity's run document). Reading it here is what lets the assertion be
+# about steps instead of about a base64 length.
+score-core = { git = "https://github.com/orbsh/score", branch = "main" }
 mem-server = { git = "https://github.com/orbsh/krystallizer", branch = "main" }
 axum = "0.8"
 tokio-tungstenite = { version = "0.24", features = ["handshake"] }
