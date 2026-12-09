@@ -253,12 +253,12 @@ fn declare_form() -> Value {
         "admin.declare",
         vec![
             text("declare a grant"),
-            input("kind", "text", "kind (git | object)"),
-            input("base", "text", "where the bytes are"),
+            input("kind", "text", "kind (git | object | archive | sql)"),
+            input("base", "text", "where it is: a bucket root, a repo host, a database host"),
             input("mode", "text", "ro or rw"),
             input("desc", "text", "what a person would call it"),
             input("secret_name", "text", "the key's name (e.g. GIT_TOKEN)"),
-            input("secret", "password", "the key itself — handed in once"),
+            input("secret", "password", "the credential — a token, a password, or a postgres DSN; handed in once"),
             button("declare"),
         ],
     )
