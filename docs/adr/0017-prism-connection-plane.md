@@ -419,7 +419,7 @@ renderer stays generic and no slot name is compiled into a bundle. Recorded on t
 - The refusal OPENS the surface, and that is locked too: `auth_seam`'s fourth case sends a gated event
   from an anonymous connection and expects the sign-in screen without touching the door — the venue is
   the only party that knows a delivery was dropped. Measured once on the real stack as well
-  (`window.fluxen.send('echo_gate', {})` on a signed-out page: the region goes from empty to a
+  (`ui.send('echo_gate', {})` on a signed-out page — the handle `mount()` returns: the region goes from empty to a
   two-field form). `ui_leg`'s gate case reads BOTH facts of a refusal (`auth.required` and `notice`),
   in either order.
 - A deployment declares three facts: `PRISM_IDENTITY` (required, `required` or `open`),

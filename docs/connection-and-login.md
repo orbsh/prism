@@ -116,7 +116,7 @@ prism 的连接**带着身份出生、由服务端铺开**；reflux 的连接**�
 
 **reflux 那一半**（`www/static/reflux.js`、`reflux/application.py`、`www/index.html`）：
 
-- 客户端 runtime 的 `start()` 先确认 `window.fluxen.send` 在——那是它与渲染器之间唯一的把手，由渲染器的第一次渲染给出，早于它调用会抛错、整页静默空白；随后接 `popstate` → 上行 `reflux:nav`；给 `#main` 挂 `MutationObserver` → `mirror()`（读 `reflux:path` / `reflux:title` / `reflux:token` 三个 DOM 标记，写地址栏、标题、`localStorage`）；首屏跑一次 `mirror()` 与 `paint()`（把渲染器镜像到文档根上的 `data-accent` / `data-round` 落成 `:root` 变量），再观察这两个属性。
+- 客户端 runtime 的 `start(ui)` 收下 `mount()` 返回的那只上行句柄（fluxen ADR 0062 §5：一页可以多个区域，句柄属于实例，`window` 上没有全局了）；随后接 `popstate` → 上行 `reflux:nav`；给 `#main` 挂 `MutationObserver` → `mirror()`（读 `reflux:path` / `reflux:title` / `reflux:token` 三个 DOM 标记，写地址栏、标题、`localStorage`）；首屏跑一次 `mirror()` 与 `paint()`（把渲染器镜像到 `#main` 上的 `data-accent` / `data-round` 落成该子树的 `--*` 变量），再观察这几个属性。
 - `reflux:hello` 不在 `start()` 里，挂在 `BOOT.hooks.open`：每一条新连接说一次 `{path, query?, token?}`，`path` 是换算过的应用路径。重连是另一次握手，服务端那时不认识旧 socket，所以每次都要重说。
 - 服务端 `_on_hello` 四步：`location_of(frame)` 定 path 与 query；`_adopt` 把 token 换成 user（认不出就匿名，不报错——过期的凭证什么也没换来，不是错误）；`request_draw` 并 await，第一帧就是这一页；首次连接再 `announce("connect", …)`，交给应用自己的钩子。
 
@@ -129,7 +129,7 @@ prism 的连接**带着身份出生、由服务端铺开**；reflux 的连接**�
 **各自的代价。**
 
 - prism 必须对一条还没说话的连接做出决定：发哪个岛、发什么凭证、要不要告诉它过期。为此要有 per-device 登记、积压帧队列、活动时钟——都是服务端长期持有的状态。
-- reflux 的初始化成了**两方协议**：页面 runtime 与 `_on_hello` 的时序必须对。`window.fluxen.send` 由渲染器第一次渲染时才发布（挂载是排队的），runtime 早于它启动就抛错、整页静默空白；`index.html` 现在等那个把手出现再交班——修的是一个假设，不是一段逻辑。
+- reflux 的初始化曾是**两方协议**：页面 runtime 与 `_on_hello` 的时序必须对（句柄过去由渲染器第一次渲染时发布到 `window`，早于它启动就整页空白）。现在 `mount()` 同步返回句柄，`index.html` 拿到就交班——那个时序假设不再存在。
 - 还有一处轻微重复：path 有两条写者（服务端标记、浏览器历史）。这不是疏忽，是两方协议的自然产物；把换算压进一个函数已经是在付账，而不是免账。
 
 **能简化吗。**

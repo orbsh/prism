@@ -39,7 +39,9 @@
     const manifest = await (await fetch("/manifest.json")).json();
     const { default: init, mount } = await import("/" + manifest.entry.js);
     await init({ module_or_path: "/" + manifest.entry.wasm });
-    await mount(document.querySelector("#ui"), {
+    // The handle `mount` returns is this instance's uplink (fluxen ADR 0062 §5): the venue's first word and
+    // every re-statement of where the page stands go through it, and nothing is published on `window`.
+    const ui = await mount(document.querySelector("#ui"), {
       codec,
       path: "/channel",           // prism's UI leg (ui::UI_PATH)
       // The handshake still carries the token: prism resolves identity at the upgrade so it can push the
@@ -48,7 +50,7 @@
       hooks: {
         // Every socket open, reconnects included (fluxen ADR-0047): the venue's first word is where
         // the page stands, so a reconnect re-states it to a gateway that has never seen this page.
-        open: (send) => send("location", where()),
+        open: (h) => h.send("location", where()),
         // A rotated credential arrives as a `set` into `ui:token` (ui.rs:1080, 1129). The slot reports
         // its newest value once per pass, and the current value is replayed on subscribe - which is what
         // makes this work at all, since prism says it during the connection, before mount returns.
@@ -65,7 +67,7 @@
     // click, so the page reports it again. A navigation INTENT is not this — that is an ordinary
     // event whose answer is a server page turn.
     addEventListener("popstate", () => {
-      window.fluxen.send("location", where());
+      ui.send("location", where());
     });
 
     // The loop is closed by `hooks.slots` above (fluxen ADR 0047): a reload now finds the rotated token in
