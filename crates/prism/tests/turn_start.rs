@@ -416,21 +416,16 @@ async fn a_plan_and_a_bare_row_both_run_on_the_node() {
             "name": "add-three",
             "title": "adds three",
             "content": "Adds three to a number on this deployment's node.",
-            // A PLAN (gravity ADR-0011): one call step, then the exit. The step's
-            // inputs are data, so the script sees `n` without the model having to
-            // pass it through a per-call argument.
-            "steps": json!({
-                "schema_version": 1,
-                "steps": [
-                    { "id": "add", "kind": "call", "code": code_ids[0],
-                      "inputs": { "n": 4 },
-                      "out_edges": [{ "to": "done" }] },
-                    // The exit is the run's RESULT — the one thing that comes back
-                    // to the model. An exit that names nothing returns nothing.
-                    { "id": "done", "kind": "end", "inputs": { "total": "$.add.sum" } }
-                ]
-            })
-            .to_string(),
+            // A PLAN (gravity ADR-0021): a score PROGRAM. One call, the `sum` its code row
+            // printed selected out of the record, and an exit that names what the model gets.
+            // A step's inputs are data here too — `n` rides the call, so the script sees it
+            // without the model passing anything through.
+            "steps": format!(
+                "plus = call(code: {}, n: 4)\n\
+                 seven = get(r: plus, key: \"sum\")\n\
+                 done = end(total: seven)\n",
+                code_ids[0]
+            ),
         }),
     )
     .await;
