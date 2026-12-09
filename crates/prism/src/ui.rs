@@ -22,10 +22,9 @@
 //! EVENT (the peer leg's rule: type == handler == `event`), and its answer is a frame list —
 //! a handler may return a layout, one operation, or a list, and the renderer only draws.
 //!
-//! One frame on this leg is not the venue's: the transport's own `__ping__`, answered `__pong__`
-//! before any surface logic (fluxen ADR 0044 §2). It is neither dispatched nor counted as activity —
-//! a page that probes is not a person who spoke, and counting it would hold the idle window open for
-//! as long as the socket lives.
+//! Liveness on this leg is the socket's, not the venue's: the server pings every ten seconds and a
+//! browser answers from its network stack (fluxen ADR 0044, revised — the framework has no probe of
+//! its own any more). No frame names it, no venue sees it, and it never refreshes the idle window.
 //!
 //! The instance key is `Named("ui")`: the renderer's leg is ONE instance, and it stays one. The
 //! wildcard `renderer` booth only ROUTES, and the fan-out already walks one sender per live
@@ -679,10 +678,6 @@ pub(crate) async fn serve(
     let (mut write, mut read) = ws.split();
     let (tx, mut rx) = mpsc::channel::<Vec<Content<Value>>>(FRAME_QUEUE);
     let (kill, mut killed) = tokio::sync::watch::channel(false);
-    // A second, small channel for a TRANSPORT frame: the answer to a probe is an `Outflow`, and the
-    // wire's downstream contract is an action list (fluxen ADR 0021 §6). It cannot ride `tx` without
-    // lying about its shape, so it arrives already encoded and the same writer still owns the socket.
-    let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<Vec<u8>>();
     let (id, user) = gw.register_ui(tx, kill, device, user0);
     // A device whose token still names the account is that account's screen from the first frame;
     // whatever arrived while no screen of theirs was awake is owed to it now.
@@ -715,13 +710,18 @@ pub(crate) async fn serve(
     // The single writer: replies, verbs and a revocation's kick all go through this channel,
     // so the socket has exactly one owner (the peer leg's discipline, on this leg's frames).
     let writer_codec = codec.clone();
+    // The server's own heartbeat: a WebSocket ping every ten seconds. A browser answers it from its
+    // network stack, so a page whose main thread is busy is still answering; the answer is read on the
+    // other half below, and three missed answers end the leg. Nothing is written in the page's
+    // vocabulary, and no venue can see it (fluxen ADR 0044, revised).
+    let mut beat = tokio::time::interval(std::time::Duration::from_secs(10));
+    beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let pump = tokio::spawn(async move {
-        let mut raw_open = true;
         loop {
-            let bytes = tokio::select! {
+            let frame = tokio::select! {
                 msg = rx.recv() => match msg {
                     Some(msg) => match writer_codec.encode(&msg) {
-                        Ok(bytes) => bytes,
+                        Ok(bytes) => Ws::Binary(bytes),
                         Err(e) => {
                             eprintln!("prism: /channel encode failed: {e}");
                             continue;
@@ -732,15 +732,9 @@ pub(crate) async fn serve(
                 },
                 // The venue gave up on this leg (it fell too far behind): close, do not patch up.
                 _ = killed.changed() => break,
-                raw = raw_rx.recv(), if raw_open => match raw {
-                    Some(raw) => raw,
-                    None => {
-                        raw_open = false;
-                        continue;
-                    }
-                },
+                _ = beat.tick() => Ws::Ping(Vec::new()),
             };
-            if write.send(Ws::Binary(bytes)).await.is_err() {
+            if write.send(frame).await.is_err() {
                 break;
             }
         }
@@ -777,12 +771,33 @@ pub(crate) async fn serve(
     let island = gw.active_island(user0);
     gw.connect_event(device, island).await;
 
-    while let Some(msg) = read.next().await {
+    // The other half of the heartbeat: the browser's answers arrive as `Pong`, and silence past three
+    // rounds means the peer is gone even though the socket still looks open.
+    let mut heard = std::time::Instant::now();
+    let mut watch = tokio::time::interval(std::time::Duration::from_secs(5));
+    watch.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let next = tokio::select! {
+            msg = read.next() => msg,
+            _ = watch.tick() => {
+                if heard.elapsed() > std::time::Duration::from_secs(30) {
+                    eprintln!("prism: /channel peer stopped answering pings; closing the leg");
+                    break;
+                }
+                continue;
+            }
+        };
+        let Some(msg) = next else { break };
         let bytes = match msg? {
             Ws::Binary(b) => b,
             Ws::Text(t) => t.into_bytes(),
             Ws::Close(_) => break,
-            _ => continue, // ping/pong stay inside tungstenite
+            Ws::Pong(_) => {
+                heard = std::time::Instant::now();
+                continue;
+            }
+            // A ping FROM the peer is answered by tungstenite itself; nothing here sees it.
+            _ => continue,
         };
         // The UPLINK is a map (`Outflow`), and fluxen's `decode_auto` now guards the DOWNSTREAM
         // shape by first byte — it refuses a map on purpose ("the envelope belongs to the host"),
@@ -798,30 +813,6 @@ pub(crate) async fn serve(
                 continue;
             }
         };
-        // THE TRANSPORT'S PROBE, before any surface logic (fluxen ADR 0044 §2). A renderer that has
-        // heard nothing for its probe window asks with `__ping__`, and one unanswered probe is a page
-        // that closes its own socket at every dead window and reconnects forever. Answered in the
-        // encoding this connection pinned, through the same single writer, and NOT as an event: no
-        // venue has a `__ping__` booth, so a dispatch would be a refusal nobody asked for.
-        //
-        // `spoke_at` is deliberately NOT refreshed: a page probing every five seconds is not a person
-        // talking, and counting it would hold the idle window open for as long as the socket lives,
-        // which is the same as not having a window. The probe is answered even past the window, for
-        // the same reason the log-in verbs are not gated: the answer is transport, not permission.
-        if uplink.dest == content::PING_DEST {
-            let pong = Outflow {
-                dest: content::PONG_DEST.to_owned(),
-                id: None,
-                data: Value::Null,
-            };
-            match codec.encode(&pong) {
-                Ok(bytes) => {
-                    let _ = raw_tx.send(bytes);
-                }
-                Err(e) => eprintln!("prism: /channel could not encode the probe answer: {e}"),
-            }
-            continue;
-        }
         // THE WINDOW IS CHECKED PER MESSAGE, not per connection: a socket can live for days, and a
         // connection nobody has used for longer than the window is not authenticated any more. The
         // page stays connected — it is told to log in, which is cheaper than a reconnect and is the
