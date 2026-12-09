@@ -220,6 +220,11 @@ pub(crate) fn serve_admin(
 /// { "kind": "object", "desc": "...", "base": "s3://test", "mode": "rw",
 ///   "secret": { "name": "rustfs", "value": "access_key:secret_key:region" }   // optional
 /// }
+///
+/// { "kind": "sql", "desc": "...", "base": "db.example:5432", "mode": "ro",
+///   "secret": { "name": "app-db", "value": "postgres://app:pw@db.example:5432/app" }
+///   // the DSN is NOT optional for `sql`: it is the only way to reach the database (aura ADR-0062)
+/// }
 /// ```
 ///
 /// `GET /admin/resources` lists every declared grant; `GET /admin/resources/<kind>` shows one;
@@ -348,6 +353,15 @@ pub(crate) fn declaration_shape(kind: &str, value: Option<&str>) -> Result<(), S
         ("archive", Some(v)) => effector_protocol::resource::archive_credential(v)
             .map(|_| ())
             .map_err(|e| e.to_string()),
+        // A database's credential IS its address: a PostgreSQL DSN naming a remote server. There is
+        // no second way to reach one, so "declared with no credential" is not an empty grant a later
+        // secret could fill — it is a grant that reaches nothing, refused here (aura ADR-0062).
+        ("sql", Some(v)) => effector_protocol::resource::sql_credential(v)
+            .map(|_| ())
+            .map_err(|e| e.to_string()),
+        ("sql", None) => Err(
+            "a `sql` grant needs a credential: a `postgres://user:password@host:port/db` DSN".into(),
+        ),
         _ => Ok(()),
     }
 }
@@ -634,6 +648,23 @@ mod resource_surface_tests {
         let err = declaration_shape("archive", Some("ak:sk")).unwrap_err();
         assert!(err.contains("archive"), "{err}");
         assert!(declaration_shape("git", None).is_ok());
+    }
+
+    /// A database grant is only reachable through its DSN, so this door judges that DSN and refuses a
+    /// `sql` declaration that has none — the alternative is a grant an operator can see in the listing
+    /// and a script cannot use.
+    #[test]
+    fn a_sql_grant_needs_a_dsn_and_it_has_to_name_a_remote_host() {
+        assert!(
+            declaration_shape("sql", Some("postgres://aura@db.example:5432/app")).is_ok(),
+            "a remote DSN passes"
+        );
+        let missing = declaration_shape("sql", None).unwrap_err();
+        assert!(missing.contains("needs a credential"), "{missing}");
+        let mysql = declaration_shape("sql", Some("mysql://u:p@host/app")).unwrap_err();
+        assert!(mysql.contains("not one"), "{mysql}");
+        let socket = declaration_shape("sql", Some("postgres:///app")).unwrap_err();
+        assert!(socket.contains("REMOTE"), "{socket}");
     }
 
     #[test]
