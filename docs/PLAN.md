@@ -28,6 +28,10 @@ Nothing. OAuth2's redirect leg is out of scope by ruling: it needs a renderer "l
 - Multi-tenant auth (keys and accounts) — single user first; add layers with the first external consumer
 - An HTTP/SSE secondary endpoint — rejected by design (one protocol); revisit only for a hard client constraint that cannot do WS
 
+## Open proposals
+
+- Chat streaming capacity on the prism + aura path — [chat-scale-plan.md](chat-scale-plan.md) (proposal, not accepted, not implemented)
+
 ## Where to read the reasons
 
 - how this repo depends on its siblings — [ADR-0024](adr/0024-dependencies-follow-main.md): `git` + `branch = "main"` for every cross-repo dependency, the workspace's own members by path, and a `[patch]` only for verifying an unpushed sibling
