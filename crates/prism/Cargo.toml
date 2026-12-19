@@ -39,6 +39,9 @@ effector-runtime = { git = "https://github.com/orbsh/effector", branch = "main" 
 # The renderer's wire (ADR-0017 §8): prism speaks fluxen's `content` on the /channel leg —
 # the action list down, `Outflow` up — so the shapes are the renderer's types, not a paraphrase.
 content = { git = "https://github.com/orbsh/fluxen", branch = "main" }
+# The renderer's NODE vocabulary: the acc codec is schema-driven, so an acc frame has to be
+# built from the typed model (Content<Accrete>), not from Content<Value> (fluxen ADR 0080).
+accrete = { git = "https://github.com/orbsh/fluxen", branch = "main" }
 serde_yaml = "0.9"
 
 [dev-dependencies]

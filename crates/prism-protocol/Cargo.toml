@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-ciborium = { workspace = true }
+acc = { git = "https://github.com/orbsh/fluxen", branch = "main" }
 
 [lints]
 workspace = true

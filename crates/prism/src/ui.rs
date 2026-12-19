@@ -5,7 +5,7 @@
 //! - `/ws` — the programmatic leg (CLI, peers, tests): `{ev, args}` frames, the shape the
 //!   rest of this crate dispatches.
 //! - `/channel` — the browser leg: downstream THE ACTION LIST, `Vec<content::Content>` as a
-//!   JSON/CBOR array (always an array, one action is a one-element array), upstream
+//!   JSON array or acc binary frame (always an array, one action is a one-element array), upstream
 //!   `content::Outflow {dest, id?, data}` — `dest` is the host-side target of the interaction;
 //!   `event` is not a word this wire uses (fluxen ADR 0023), and the downlink's `slot` is a
 //!   different thing on purpose (one is a page-side position, the other a host-side target). fluxen is pure UI and never adapts to a host, so
@@ -35,7 +35,7 @@
 use std::sync::Arc;
 
 use content::codec::ActiveCodec;
-use content::{Content, Influx, Outflow};
+use content::{Content, Outflow, SetOp};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -662,6 +662,29 @@ pub(crate) fn forward(
     }
 }
 
+/// Encode one downlink action list in the connection's codec.
+///
+/// The renderer decodes an acc frame as `Vec<Content<Accrete>>` (the closed schema: node kind
+/// ids, presence bitmaps, no field names — fluxen ADR 0080), so the binary frame has to be
+/// built from the TYPED model. `Content<Value>` would write a value-layer tag where the
+/// reader expects a node/action schema. JSON serializes both models to the same text, so the
+/// JSON path is untouched.
+fn encode_downlink(
+    codec: &ActiveCodec,
+    msg: &[Content<Value>],
+) -> Result<Vec<u8>, content::codec::CodecError> {
+    match codec {
+        ActiveCodec::Json => codec.encode(&msg.to_vec()),
+        ActiveCodec::Acc => {
+            let value = serde_json::to_value(msg)
+                .map_err(|e| content::codec::CodecError::Encode(e.to_string()))?;
+            let typed: Vec<Content<accrete::Accrete>> = serde_json::from_value(value)
+                .map_err(|e| content::codec::CodecError::Encode(e.to_string()))?;
+            ActiveCodec::Acc.encode(&typed)
+        }
+    }
+}
+
 /// Serve one renderer connection to completion.
 pub(crate) async fn serve(
     gw: Arc<Gateway>,
@@ -720,7 +743,7 @@ pub(crate) async fn serve(
         loop {
             let frame = tokio::select! {
                 msg = rx.recv() => match msg {
-                    Some(msg) => match writer_codec.encode(&msg) {
+                    Some(msg) => match encode_downlink(&writer_codec, &msg) {
                         Ok(bytes) => Ws::Binary(bytes),
                         Err(e) => {
                             eprintln!("prism: /channel encode failed: {e}");
@@ -1138,9 +1161,9 @@ async fn dispatch(
                 let path = data.get("path").and_then(Value::as_str);
                 if let Some(path) = path.filter(|p| gw.serves(p).is_none()) {
                     say(
-                    gw,
-                    device,
-                    NOTICE_EVENT,
+                        gw,
+                        device,
+                        NOTICE_EVENT,
                         json!({"detail": format!("no page serves {path}")}),
                     )
                     .await;
@@ -1251,9 +1274,9 @@ async fn said_too_late(gw: &Gateway, device: identity::DeviceId) {
 /// has one (fluxen ADR 0031 §1, ADR 0038 §1). A venue fact is a value, not a drawing — and a `set`
 /// is how a value arrives now.
 fn slot_value(slot: &str, data: Value) -> Vec<Content<Value>> {
-    vec![Content::Set(Influx {
+    vec![Content::Set(SetOp {
         slot: slot.to_string(),
-        data,
+        data: Some(data),
     })]
 }
 
@@ -1403,7 +1426,13 @@ mod delivery_tests {
     use super::*;
     use okm_core::Uuid7 as DeviceId;
 
-    fn conn(cap: usize) -> (UiConn, mpsc::Receiver<Vec<Content<Value>>>, tokio::sync::watch::Receiver<bool>) {
+    fn conn(
+        cap: usize,
+    ) -> (
+        UiConn,
+        mpsc::Receiver<Vec<Content<Value>>>,
+        tokio::sync::watch::Receiver<bool>,
+    ) {
         let (tx, rx) = mpsc::channel(cap);
         let (kill, killed) = tokio::sync::watch::channel(false);
         let one = UiConn {
@@ -1421,7 +1450,10 @@ mod delivery_tests {
     #[test]
     fn a_renderer_that_falls_behind_is_closed_not_quietly_pruned() {
         let (one, rx, mut killed) = conn(1);
-        assert!(deliver(&one, vec![Content::Empty]), "the first list waits in the queue");
+        assert!(
+            deliver(&one, vec![Content::Empty]),
+            "the first list waits in the queue"
+        );
         assert!(
             !deliver(&one, vec![Content::Empty]),
             "the second does not fit, and is refused as a whole"

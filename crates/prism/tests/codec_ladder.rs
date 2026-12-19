@@ -73,9 +73,9 @@ async fn a_subprotocol_offer_is_accepted_echoed_and_the_codec_is_in_force() {
     // The client lists ours second, after a foreign protocol: the foreign one is somebody
     // else's and is skipped, ours is taken and echoed back. Written without a space because
     // tungstenite's CLIENT compares the echoed value against its own split (untrimmed); the
-    // server trims, so a browser's `chat, accrete-cbor` parses identically there.
+    // server trims, so a browser's `chat, accrete-acc` parses identically there.
     let (mut ws, response) =
-        tokio_tungstenite::connect_async(request(addr, "", Some("chat,accrete-cbor")))
+        tokio_tungstenite::connect_async(request(addr, "", Some("chat,accrete-acc")))
             .await
             .expect("the offer is accepted");
     assert_eq!(response.status().as_u16(), 101);
@@ -84,26 +84,26 @@ async fn a_subprotocol_offer_is_accepted_echoed_and_the_codec_is_in_force() {
             .headers()
             .get("sec-websocket-protocol")
             .and_then(|v| v.to_str().ok()),
-        Some("accrete-cbor"),
+        Some("accrete-acc"),
         "the chosen subprotocol is ECHOED — the client reads its answer here"
     );
-    let frame = first_frame(&mut ws, Codec::Cbor).await;
+    let frame = first_frame(&mut ws, Codec::Acc).await;
     assert_eq!(frame.ev, "connected");
 }
 
 #[tokio::test]
-async fn the_query_rungs_work_and_nothing_said_is_json() {
+async fn the_query_rungs_work_and_nothing_said_is_acc() {
     let addr = boot().await;
 
     // `?codec=` — the renderer's spelling.
-    let (mut ws, response) = tokio_tungstenite::connect_async(request(addr, "?codec=cbor", None))
+    let (mut ws, response) = tokio_tungstenite::connect_async(request(addr, "?codec=acc", None))
         .await
-        .expect("?codec=cbor");
+        .expect("?codec=acc");
     assert!(
         response.headers().get("sec-websocket-protocol").is_none(),
         "no subprotocol was offered, so none is echoed"
     );
-    assert_eq!(first_frame(&mut ws, Codec::Cbor).await.ev, "connected");
+    assert_eq!(first_frame(&mut ws, Codec::Acc).await.ev, "connected");
 
     // The legacy `?protocol=` — kept because clients already send it.
     let mut ws = tokio_tungstenite::connect_async(request(addr, "?protocol=json", None))
@@ -112,13 +112,12 @@ async fn the_query_rungs_work_and_nothing_said_is_json() {
         .0;
     assert_eq!(first_frame(&mut ws, Codec::Json).await.ev, "connected");
 
-    // NOTHING SAID: json, the debuggable one (the ladder's last rung — not the old CBOR
-    // default, which a client could not have discovered).
+    // NOTHING SAID: acc, the compact default (the ladder's last rung).
     let mut ws = tokio_tungstenite::connect_async(request(addr, "", None))
         .await
         .expect("no query")
         .0;
-    assert_eq!(first_frame(&mut ws, Codec::Json).await.ev, "connected");
+    assert_eq!(first_frame(&mut ws, Codec::Acc).await.ev, "connected");
 }
 
 #[tokio::test]

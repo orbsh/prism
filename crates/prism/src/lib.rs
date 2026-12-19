@@ -5,7 +5,7 @@
 //! - `GET /ws`: the codec is NEGOTIATED once, at the handshake, and fixed for
 //!   the connection's lifetime (ADR-0017 §4). The ladder is
 //!   [`prism_protocol::negotiate`]'s: `Sec-WebSocket-Protocol`
-//!   (`accrete-json` / `accrete-cbor`, echoed back) → `?codec=` → the legacy
+//!   (`accrete-json` / `accrete-acc`, echoed back) → `?codec=` → the legacy
 //!   `?protocol=` → JSON. A name we do not speak (an unknown `accrete-*`, a bad
 //!   `?codec=`) is a 4xx refusal, never a silent fallback, and `PRISM_CODECS`
 //!   pins the whole deployment to one codec above every rung. `?token=<uuid>`
@@ -319,7 +319,7 @@ struct Handshake {
 
 /// `PRISM_CODECS` — the deployment's ONE-SWITCH pin (ADR-0017 §4).
 ///
-/// `json` or `cbor` makes the venue serve that codec and REFUSE every connection that asked for
+/// `json` or `acc` makes the venue serve that codec and REFUSE every connection that asked for
 /// the other one, whatever rung of the ladder it asked on. Absent (or empty) serves both and lets
 /// each connection choose. One flag, one answer for the whole deployment: a venue that hands two
 /// legs two codecs has two wires to debug, and nothing on the outside can tell them apart.
@@ -328,9 +328,9 @@ const PRISM_CODECS_ENV: &str = "PRISM_CODECS";
 /// The pin's three answers, as `'static` slices because [`prism_protocol::negotiate`] takes
 /// [`prism_protocol::Refusal::Pinned`]'s `allowed` by `'static` reference — a handshake must never
 /// be able to hand itself a list that outlives its own borrow.
-const BOTH_CODECS: [Codec; 2] = [Codec::Json, Codec::Cbor];
+const BOTH_CODECS: [Codec; 2] = [Codec::Json, Codec::Acc];
 const JSON_ONLY: [Codec; 1] = [Codec::Json];
-const CBOR_ONLY: [Codec; 1] = [Codec::Cbor];
+const ACC_ONLY: [Codec; 1] = [Codec::Acc];
 
 /// The codecs this deployment serves, read ONCE (the environment is a boot fact).
 ///
@@ -345,9 +345,9 @@ fn allowed_codecs() -> &'static [Codec] {
         Ok(v) if v.trim().is_empty() => &BOTH_CODECS,
         Ok(v) => match Codec::parse(v.trim()) {
             Some(Codec::Json) => &JSON_ONLY,
-            Some(Codec::Cbor) => &CBOR_ONLY,
+            Some(Codec::Acc) => &ACC_ONLY,
             None => {
-                eprintln!("prism: {PRISM_CODECS_ENV}=`{v}` is not `json` or `cbor` — serving both");
+                eprintln!("prism: {PRISM_CODECS_ENV}=`{v}` is not `json` or `acc` — serving both");
                 &BOTH_CODECS
             }
         },
@@ -360,7 +360,7 @@ fn codecs_line() -> String {
     let names: Vec<&str> = allowed.iter().map(|c| c.as_str()).collect();
     let pinned = allowed.len() == 1;
     format!(
-        "prism: codecs: [{}]{} — per connection: Sec-WebSocket-Protocol (`accrete-json`|`accrete-cbor`) \
+        "prism: codecs: [{}]{} — per connection: Sec-WebSocket-Protocol (`accrete-json`|`accrete-acc`) \
          → ?codec= → ?protocol= → json; an unknown name is refused 4xx (ADR-0017 §4)",
         names.join(", "),
         if pinned { format!(" (pinned by {PRISM_CODECS_ENV})") } else { String::new() }
@@ -453,7 +453,10 @@ impl Gateway {
     /// Whether a page's claim needs a bound user (ADR-0060): the venue gates ABOVE the location
     /// fact, as it gates an event's declaration (ADR-0059).
     pub fn requires_user(&self, path: &str) -> bool {
-        self.claims.read().unwrap_or_else(|e| e.into_inner()).requires_user(path)
+        self.claims
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .requires_user(path)
     }
 
     /// Who serves a path, if anyone — the cold-path question routing never asks (ADR-0060).
@@ -1063,7 +1066,7 @@ impl Gateway {
                 }
             };
             // ECHO the subprotocol when the client's own offer won: the answer to a handshake that
-            // offered `accrete-cbor` is where the client reads which of its offers was taken, and
+            // offered `accrete-acc` is where the client reads which of its offers was taken, and
             // silence would leave it guessing (tungstenite does not echo one for us).
             if let Some(echo) = negotiated.echo {
                 resp.headers_mut().insert(
@@ -1088,7 +1091,7 @@ impl Gateway {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
             .unwrap_or(Handshake {
-                codec: Codec::Json,
+                codec: Codec::Acc,
                 token: None,
                 ui: false,
             });
@@ -1101,7 +1104,7 @@ impl Gateway {
         if ui {
             let cc = content::codec::ActiveCodec::new(match codec {
                 Codec::Json => content::codec::CodecType::Json,
-                Codec::Cbor => content::codec::CodecType::Cbor,
+                Codec::Acc => content::codec::CodecType::Acc,
             });
             return ui::serve(Arc::clone(&self), ws, cc, identified).await;
         }

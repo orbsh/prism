@@ -98,7 +98,7 @@ read-modify-write，会和 alias、绑定互相丢更新。设备行装少变的
 程序读的是数据而不是画面。
 
 **`/channel`，渲染器腿**：这条腿上没有动词。下行是**动作列表本身**——`Vec<Content<Accrete>>`，以
-JSON/CBOR 数组形式，永远是数组（一个动作就是一元素数组）。map 会在渲染器边界被点名拒绝
+JSON 数组或 `acc` 二进制帧形式，永远是数组（一个动作就是一元素数组）。map 会在渲染器边界被点名拒绝
 （`frame is an envelope, not an action list`）：信封归宿主，而这里就是宿主。上行是
 `Outflow {dest, id?, data}`——fluxen 自己的上行形状；场馆只读 `dest` 与 `data`。
 
@@ -111,8 +111,11 @@ JSON/CBOR 数组形式，永远是数组（一个动作就是一元素数组）�
 两条腿都回答连接：`/ws` 回 `{ev: "connected", args: {device_id, user_id, token}}`，`/channel` 用
 §6 的那些事实——渲染器的页面也不需要自己的握手动词。
 
-两种编码服务两条腿：CBOR（默认）与 JSON（调试），在握手时选定（`?protocol=json`，`?codec=json`
-被视为同一个请求），在连接生命周期内固定。
+两种编码服务两条腿：`acc`（默认——schema 驱动的二进制编码，fluxen ADR 0080）与 JSON（调试），
+在握手时选定（`Sec-WebSocket-Protocol: accrete-acc|accrete-json`、`?codec=json|acc`、旧的
+`?protocol=`，缺省即 `acc`），在连接生命周期内固定。编解码轴的两侧是同一个模型：prism-protocol
+的帧走通用值层，而 `/channel` 的 acc 帧由类型化的 `Content<Accrete>` 模型构建（`Content<Value>`
+会在渲染器期待闭合 schema 的位置写出值层标签）。
 
 WS 常连接。`login` 就骑在它上面——`/ws` 上是 `{ev: "login", args}`，`/channel` 上是一个发往
 `login` 的 `Outflow`——从不是独立的 HTTP 往返。
@@ -263,7 +266,7 @@ delta，默认）或 `fluxen`（对同一次调用声明的 `slots` 做 `append`
 - **设备身份是便利锚点，其损失的边界由业务设计划定，不由框架划定。** 被窃的 device id 冒充设备的
   匿名历史。这有多要紧是逐应用的决定：商城模式把购物车存在本地，登录后才与服务端同步、合并，匿名期
   的历史权威性留在本地。账户凭据才是真秘密；应用自行决定把什么托付给这个可寻址的身份。
-- **双编码让编解码面翻倍。** 每种帧类型有两条序列化路径；协议演进必须保持 CBOR 与 JSON 形状兼容
+- **双编码让编解码面翻倍。** 每种帧类型有两条序列化路径；协议演进必须保持 acc 与 JSON 形状兼容
   （相同字段集、不同物理编码），否则调试客户端与生产客户端分叉。
 - **标记要付一次声明的代价。** 每条带标记的订阅都需要旁边写上 `entry`，否则投递会因为找不到一个
   语言拼不出的函数而被丢掉。保留朴素函数名的摊位，为每个事件付这一次代价。

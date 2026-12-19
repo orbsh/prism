@@ -7,15 +7,15 @@
 //! per-end implementation details (booth `@on` + `emit` on the aura
 //! side; `ws.send` / `ws.on` on the client side).
 //!
-//! Two encodings over one model: CBOR and JSON. WHICH ONE a connection speaks is
-//! negotiated ONCE, at the handshake, and fixed for the connection's lifetime
-//! (ADR-0017 §4). The ladder, highest rung first:
+//! Two encodings over one model: `acc` (the schema-driven generic value layer, fluxen
+//! ADR 0080) and JSON. WHICH ONE a connection speaks is negotiated ONCE, at the handshake,
+//! and fixed for the connection's lifetime (ADR-0017 §4). The ladder, highest rung first:
 //!
 //! 1. the `Sec-WebSocket-Protocol` the client offered — `accrete-json` or
-//!    `accrete-cbor` (echoed back, so the client can read its own choice);
-//! 2. `?codec=json|cbor`;
-//! 3. the legacy `?protocol=json|cbor`;
-//! 4. absent everywhere = JSON.
+//!    `accrete-acc` (echoed back, so the client can read its own choice);
+//! 2. `?codec=json|acc`;
+//! 3. the legacy `?protocol=json|acc`;
+//! 4. absent everywhere = `acc`.
 //!
 //! A rung that names something we do not speak is a 4xx refusal, never a silent
 //! fallback: a client that asked for a wire it did not get has no way to notice,
@@ -66,10 +66,10 @@ impl Frame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Codec {
     Json,
-    Cbor,
+    Acc,
 }
 
-/// The subprotocol prefix both ends spell: `accrete-json`, `accrete-cbor`.
+/// The subprotocol prefix both ends spell: `accrete-json`, `accrete-acc`.
 ///
 /// The prefix is the product's name on purpose, not the codec's: `Sec-WebSocket-Protocol`
 /// is a list of APPLICATION protocols, and offering `json` alone would claim a registered
@@ -83,7 +83,7 @@ impl Codec {
     pub fn as_str(self) -> &'static str {
         match self {
             Codec::Json => "json",
-            Codec::Cbor => "cbor",
+            Codec::Acc => "acc",
         }
     }
 
@@ -92,7 +92,7 @@ impl Codec {
     pub fn subprotocol(self) -> &'static str {
         match self {
             Codec::Json => "accrete-json",
-            Codec::Cbor => "accrete-cbor",
+            Codec::Acc => "accrete-acc",
         }
     }
 
@@ -103,7 +103,7 @@ impl Codec {
     pub fn from_subprotocol(v: &str) -> Option<Self> {
         match v.strip_prefix(SUBPROTOCOL_PREFIX)? {
             "json" => Some(Codec::Json),
-            "cbor" => Some(Codec::Cbor),
+            "acc" => Some(Codec::Acc),
             _ => None,
         }
     }
@@ -113,20 +113,20 @@ impl Codec {
     pub fn parse(v: &str) -> Option<Self> {
         match v {
             "json" => Some(Codec::Json),
-            "cbor" => Some(Codec::Cbor),
+            "acc" => Some(Codec::Acc),
             _ => None,
         }
     }
 
     /// Parse the handshake query value (`?protocol=json`); anything
-    /// else — including absence — is CBOR (the production default).
+    /// else — including absence — is `acc` (the production default).
     ///
     /// The LEGACY rung only: kept because a client that already sends `?protocol=json` must
-    /// keep working, and its historical default was CBOR. New clients use [`negotiate`].
+    /// keep working. New clients use [`negotiate`].
     pub fn from_query(v: Option<&str>) -> Self {
         match v {
             Some("json") => Codec::Json,
-            _ => Codec::Cbor,
+            _ => Codec::Acc,
         }
     }
 
@@ -138,12 +138,12 @@ impl Codec {
     pub fn encode(&self, frame: &Frame) -> Vec<u8> {
         match self {
             Codec::Json => serde_json::to_vec(frame).expect("Frame always serializes"),
-            Codec::Cbor => {
-                let mut buf = Vec::new();
-                // serde_json::Value round-trips into CBOR unambiguously
-                // (the model, not the text, is shared across codecs).
-                ciborium::into_writer(frame, &mut buf).expect("Frame always serializes");
-                buf
+            Codec::Acc => {
+                // The frame as the generic value layer (fluxen acc, ADR 0080): the map
+                // `{"ev": …, "args": …}` with one-byte value tags and varints. The model,
+                // not the text, is shared across codecs.
+                let value = serde_json::to_value(frame).expect("Frame always serializes");
+                acc::encode_value_bytes(&value).expect("a Frame value always encodes")
             }
         }
     }
@@ -151,7 +151,11 @@ impl Codec {
     pub fn decode(&self, bytes: &[u8]) -> Result<Frame, ProtocolError> {
         match self {
             Codec::Json => serde_json::from_slice(bytes).map_err(|e| ProtocolError(e.to_string())),
-            Codec::Cbor => ciborium::from_reader(bytes).map_err(|e| ProtocolError(e.to_string())),
+            Codec::Acc => {
+                let value =
+                    acc::decode_value_bytes(bytes).map_err(|e| ProtocolError(e.to_string()))?;
+                serde_json::from_value(value).map_err(|e| ProtocolError(e.to_string()))
+            }
         }
     }
 }
@@ -162,7 +166,7 @@ impl Codec {
 pub enum Refusal {
     /// The client offered an `accrete-` subprotocol we do not implement (`accrete-msgpack`).
     UnknownSubprotocol(String),
-    /// `?codec=` or `?protocol=` carried a value that is not `json`/`cbor`.
+    /// `?codec=` or `?protocol=` carried a value that is not `json`/`acc`.
     BadQuery { name: &'static str, value: String },
     /// A valid choice, refused by the deployment's `PRISM_CODECS` pin.
     Pinned {
@@ -176,10 +180,10 @@ impl std::fmt::Display for Refusal {
         match self {
             Refusal::UnknownSubprotocol(v) => write!(
                 f,
-                "subprotocol `{v}` is not one of {SUBPROTOCOL_PREFIX}json|{SUBPROTOCOL_PREFIX}cbor"
+                "subprotocol `{v}` is not one of {SUBPROTOCOL_PREFIX}json|{SUBPROTOCOL_PREFIX}acc"
             ),
             Refusal::BadQuery { name, value } => {
-                write!(f, "`{name}=` must be `json` or `cbor`, not `{value}`")
+                write!(f, "`{name}=` must be `json` or `acc`, not `{value}`")
             }
             Refusal::Pinned { codec, allowed } => {
                 let allowed: Vec<&str> = allowed.iter().map(|c| c.as_str()).collect();
@@ -205,15 +209,15 @@ pub struct Negotiated {
     pub echo: Option<&'static str>,
 }
 
-/// THE LADDER, in one function: subprotocol → `?codec=` → legacy `?protocol=` → json.
+/// THE LADDER, in one function: subprotocol → `?codec=` → legacy `?protocol=` → acc.
 ///
 /// `offered` is the client's `Sec-WebSocket-Protocol` list in its own order (the first
-/// value we understand wins — a client that prefers CBOR says so by listing it first);
+/// value we understand wins — a client that prefers `acc` says so by listing it first);
 /// `codec`/`protocol` are the raw query values, `None` when absent; `allowed` is the
 /// deployment's pin ([`Pinned`]).
 ///
-/// The precedence is the specification: a client that both offers `accrete-cbor` and asks
-/// `?codec=json` gets CBOR, because the rung it expressed most specifically to the transport
+/// The precedence is the specification: a client that both offers `accrete-acc` and asks
+/// `?codec=json` gets `acc`, because the rung it expressed most specifically to the transport
 /// is the subprotocol. A rung that names something unknown REFUSES: falling through would
 /// hand a peer a wire it cannot decode while the handshake still says 101.
 pub fn negotiate(
@@ -242,13 +246,13 @@ pub fn negotiate(
             match (codec_param(codec)?, protocol_param(protocol)?) {
                 (Some(c), _) => (c, None),
                 (None, Some(c)) => (c, None),
-                // NOTHING SAID: json, the debuggable one — unless the pin excludes it, in
+                // NOTHING SAID: acc, the compact default — unless the pin excludes it, in
                 // which case the pin IS the deployment's answer and there is no other.
                 (None, None) => (
-                    if allowed.contains(&Codec::Json) {
-                        Codec::Json
+                    if allowed.contains(&Codec::Acc) {
+                        Codec::Acc
                     } else {
-                        allowed.first().copied().unwrap_or(Codec::Json)
+                        allowed.first().copied().unwrap_or(Codec::Acc)
                     },
                     None,
                 ),
@@ -273,8 +277,8 @@ fn codec_param(v: Option<&str>) -> Result<Option<Codec>, Refusal> {
 }
 
 /// The legacy `?protocol=`: same ladder rule, one stricter heart — the old codec's
-/// `from_query` turned every unrecognized value into CBOR, which is exactly the silent
-/// fallback this ladder exists to remove.
+/// `from_query` turned every unrecognized value into its default, which is exactly the
+/// silent fallback this ladder exists to remove.
 fn protocol_param(v: Option<&str>) -> Result<Option<Codec>, Refusal> {
     match v {
         None => Ok(None),
@@ -314,7 +318,7 @@ mod tests {
             },
         ];
         for f in &frames {
-            for codec in [Codec::Json, Codec::Cbor] {
+            for codec in [Codec::Json, Codec::Acc] {
                 let back = codec.decode(&codec.encode(f)).expect("round trip");
                 assert_eq!(&back, f, "{codec:?} round-trip of {f:?}");
             }
@@ -322,44 +326,44 @@ mod tests {
     }
 
     /// Cross-codec reading: JSON bytes decoded by a debug client must
-    /// equal the CBOR view of the same model (shape-compatibility, the
+    /// equal the acc view of the same model (shape-compatibility, the
     /// rule protocol evolution must not break).
     #[test]
-    fn json_and_cbor_views_agree() {
+    fn json_and_acc_views_agree() {
         let f = Frame::new("x", serde_json::json!({"a": 1, "b": [true, "s"]}));
         let json_bytes = Codec::Json.encode(&f);
-        let via_cbor: Frame = Codec::Cbor.decode(&Codec::Cbor.encode(&f)).unwrap();
+        let via_acc: Frame = Codec::Acc.decode(&Codec::Acc.encode(&f)).unwrap();
         let via_json: Frame = Codec::Json.decode(&json_bytes).unwrap();
-        assert_eq!(via_cbor, via_json);
+        assert_eq!(via_acc, via_json);
     }
 
     #[test]
-    fn handshake_default_is_cbor() {
-        assert_eq!(Codec::from_query(None), Codec::Cbor);
-        assert_eq!(Codec::from_query(Some("binary")), Codec::Cbor);
+    fn handshake_default_is_acc() {
+        assert_eq!(Codec::from_query(None), Codec::Acc);
+        assert_eq!(Codec::from_query(Some("binary")), Codec::Acc);
         assert_eq!(Codec::from_query(Some("json")), Codec::Json);
     }
 
     /// The ladder's four rungs, in priority order, and that the subprotocol is ECHOED only
     /// when the client's offer won.
     #[test]
-    fn the_ladder_is_subprotocol_then_codec_then_protocol_then_json() {
-        const BOTH: &[Codec] = &[Codec::Json, Codec::Cbor];
+    fn the_ladder_is_subprotocol_then_codec_then_protocol_then_acc() {
+        const BOTH: &[Codec] = &[Codec::Json, Codec::Acc];
         let one = |offered: &[&str], codec: Option<&str>, protocol: Option<&str>| {
             negotiate(offered, codec, protocol, BOTH)
         };
 
         // 1. subprotocol, echoed.
         assert_eq!(
-            one(&["accrete-cbor"], None, None),
+            one(&["accrete-acc"], None, None),
             Ok(Negotiated {
-                codec: Codec::Cbor,
-                echo: Some("accrete-cbor")
+                codec: Codec::Acc,
+                echo: Some("accrete-acc")
             })
         );
         // …and it outranks both query rungs.
         assert_eq!(
-            one(&["accrete-json"], Some("cbor"), Some("cbor")),
+            one(&["accrete-json"], Some("acc"), Some("acc")),
             Ok(Negotiated {
                 codec: Codec::Json,
                 echo: Some("accrete-json")
@@ -368,9 +372,9 @@ mod tests {
         );
         // 2. `?codec=`.
         assert_eq!(
-            one(&[], Some("cbor"), Some("json")),
+            one(&[], Some("acc"), Some("json")),
             Ok(Negotiated {
-                codec: Codec::Cbor,
+                codec: Codec::Acc,
                 echo: None
             })
         );
@@ -382,37 +386,37 @@ mod tests {
                 echo: None
             })
         );
-        // 4. nothing: json, the debuggable one.
+        // 4. nothing: acc, the compact default.
         assert_eq!(
             one(&[], None, None),
             Ok(Negotiated {
-                codec: Codec::Json,
+                codec: Codec::Acc,
                 echo: None
             })
         );
         // A foreign protocol in the list is somebody else's and is skipped, not refused.
         assert_eq!(
-            one(&["chat", "accrete-cbor"], None, None),
+            one(&["chat", "accrete-acc"], None, None),
             Ok(Negotiated {
-                codec: Codec::Cbor,
-                echo: Some("accrete-cbor")
+                codec: Codec::Acc,
+                echo: Some("accrete-acc")
             })
         );
         // A client that lists ours twice in both orders gets its first.
         assert_eq!(
-            one(&["accrete-cbor", "accrete-json"], None, None),
+            one(&["accrete-acc", "accrete-json"], None, None),
             Ok(Negotiated {
-                codec: Codec::Cbor,
-                echo: Some("accrete-cbor")
+                codec: Codec::Acc,
+                echo: Some("accrete-acc")
             })
         );
     }
 
     /// NEVER a silent fallback: an `accrete-` word we do not speak, or a bad query value, is
-    /// a refusal — not a downgrade to JSON and not the old "anything means CBOR".
+    /// a refusal — not a downgrade to JSON and not the old "anything means the default".
     #[test]
     fn an_unspoken_name_is_refused_rather_than_downgraded() {
-        const BOTH: &[Codec] = &[Codec::Json, Codec::Cbor];
+        const BOTH: &[Codec] = &[Codec::Json, Codec::Acc];
         assert_eq!(
             negotiate(&["accrete-msgpack"], None, None, BOTH),
             Err(Refusal::UnknownSubprotocol("accrete-msgpack".into()))
@@ -438,28 +442,28 @@ mod tests {
                 name: "protocol",
                 value: "binary".into()
             }),
-            "the legacy rung stopped meaning `anything = CBOR`"
+            "the legacy rung stopped meaning `anything = the default`"
         );
     }
 
     /// ONE FLAG, ONE CODEC: a deployment pinned to `json` refuses a peer that can only speak
-    /// CBOR instead of accepting a connection neither side can read.
+    /// `acc` instead of accepting a connection neither side can read.
     #[test]
     fn a_pin_refuses_a_choice_outside_it_and_is_the_default_otherwise() {
         const JSON_ONLY: &[Codec] = &[Codec::Json];
-        const CBOR_ONLY: &[Codec] = &[Codec::Cbor];
+        const ACC_ONLY: &[Codec] = &[Codec::Acc];
 
         assert_eq!(
-            negotiate(&["accrete-cbor"], None, None, JSON_ONLY),
+            negotiate(&["accrete-acc"], None, None, JSON_ONLY),
             Err(Refusal::Pinned {
-                codec: Codec::Cbor,
+                codec: Codec::Acc,
                 allowed: JSON_ONLY
             })
         );
         assert_eq!(
-            negotiate(&[], Some("cbor"), None, JSON_ONLY),
+            negotiate(&[], Some("acc"), None, JSON_ONLY),
             Err(Refusal::Pinned {
-                codec: Codec::Cbor,
+                codec: Codec::Acc,
                 allowed: JSON_ONLY
             })
         );
@@ -470,12 +474,12 @@ mod tests {
                 echo: None
             })
         );
-        // Absent everything under a CBOR-only pin: the pin IS the answer (otherwise the flag
+        // Absent everything under an acc-only pin: the pin IS the answer (otherwise the flag
         // could never take effect for a client that asks for nothing).
         assert_eq!(
-            negotiate(&[], None, None, CBOR_ONLY),
+            negotiate(&[], None, None, ACC_ONLY),
             Ok(Negotiated {
-                codec: Codec::Cbor,
+                codec: Codec::Acc,
                 echo: None
             })
         );
@@ -484,7 +488,7 @@ mod tests {
     /// The spellings both rungs share, and the ones they must not accept.
     #[test]
     fn the_subprotocol_spellings_round_trip_and_nothing_else_parses() {
-        for codec in [Codec::Json, Codec::Cbor] {
+        for codec in [Codec::Json, Codec::Acc] {
             assert_eq!(Codec::from_subprotocol(codec.subprotocol()), Some(codec));
             assert_eq!(Codec::parse(codec.as_str()), Some(codec));
             assert_eq!(codec.subprotocol(), format!("accrete-{}", codec.as_str()));
@@ -494,7 +498,7 @@ mod tests {
             None,
             "the prefix is not optional"
         );
-        assert_eq!(Codec::from_subprotocol("accrete-CBOR"), None);
-        assert_eq!(Codec::parse("CBOR"), None);
+        assert_eq!(Codec::from_subprotocol("accrete-ACC"), None);
+        assert_eq!(Codec::parse("ACC"), None);
     }
 }

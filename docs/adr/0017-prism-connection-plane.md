@@ -151,7 +151,8 @@ that same shape. An `ev` beginning `ui:` is an EMIT onto the plane, and its deli
 `{ev: "<name without the marker>", args}`, because a program reads data rather than drawings.
 
 **`/channel`, the renderer's leg**: there are no verbs on it. Downstream is THE ACTION LIST —
-`Vec<Content<Accrete>>` as a JSON/CBOR array, always an array (one action is a one-element array). A
+`Vec<Content<Accrete>>` as a JSON array or an `acc` binary frame, always an array (one action is a
+one-element array). A
 map is refused at the renderer's boundary by name (`frame is an envelope, not an action list`): the
 envelope belongs to the host, and this is the host. Upstream is `Outflow {dest, id?, data}` —
 fluxen's own uplink; the venue reads `dest` and `data`.
@@ -168,9 +169,12 @@ person's silence closed.
 Both legs answer a connect: `/ws` with `{ev: "connected", args: {device_id, user_id, token}}`, and
 `/channel` with the facts of §6 — a renderer's page needs no handshake verb of its own.
 
-Two encodings serve both: CBOR (the default) and JSON (debugging), selected at handshake
-(`?protocol=json`, with `?codec=json` honoured as the same request) and fixed for the lifetime of the
-connection.
+Two encodings serve both: `acc` (the default — the schema-driven binary encoding, fluxen ADR 0080)
+and JSON (debugging), selected at handshake (`Sec-WebSocket-Protocol: accrete-acc|accrete-json`,
+`?codec=json|acc`, the legacy `?protocol=`, absent = `acc`) and fixed for the lifetime of the
+connection. The two sides of the codec axis are one model: a prism-protocol frame travels as the
+generic value layer, and a `/channel` acc frame is built from the typed `Content<Accrete>` model
+(`Content<Value>` would write a value tag where the renderer expects the closed schema).
 
 The persistent WS stays connected. `login` rides it on both legs — `{ev: "login", args}` on `/ws`, an
 `Outflow` to `login` on `/channel` — never a separate HTTP round trip.
@@ -375,7 +379,7 @@ renderer stays generic and no slot name is compiled into a bundle. Recorded on t
   with the server only after login, so the pre-auth history's authority stays local. Account
   credentials are the real secret; applications decide what to entrust to the addressable identity.
 - **Dual encoding doubles the codec surface.** Every frame type has two serialization paths; protocol
-  evolution must keep CBOR and JSON shape-compatible (same field sets, different physical encodings)
+  evolution must keep acc and JSON shape-compatible (same field sets, different physical encodings)
   or debug clients diverge from production ones.
 - **The marker costs a declaration.** Every marked subscription needs its `entry` beside it, or the
   delivery is dropped for want of a function whose name no language can spell. A booth that keeps its

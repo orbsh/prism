@@ -70,10 +70,10 @@ async fn a_pinned_deployment_refuses_the_other_codec_and_still_serves_its_own() 
 
     // The codec it does not serve: REFUSED, whichever rung asked. Accepting would hand the
     // client a wire the deployment does not produce, which is the failure the pin removes.
-    for (query, offer) in [("", Some("accrete-cbor")), ("?codec=cbor", None)] {
+    for (query, offer) in [("", Some("accrete-acc")), ("?codec=acc", None)] {
         let refused = tokio_tungstenite::connect_async(request(addr, query, offer))
             .await
-            .expect_err("cbor is outside the pin");
+            .expect_err("acc is outside the pin");
         let tokio_tungstenite::tungstenite::Error::Http(response) = refused else {
             panic!("a pinned refusal is an HTTP answer: {refused:?}");
         };

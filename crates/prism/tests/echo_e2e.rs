@@ -1,6 +1,6 @@
 //! Echo plane e2e: boot engine + gateway, register the four-language
 //! echoes, drive every verb over a REAL WebSocket — JSON debug codec
-//! and CBOR default both exercised. This is the acceptance map for the
+//! and acc default both exercised. This is the acceptance map for the
 //! prism Phase 0+1 landing (ADR-0017 §4 shape, reduced to echo scope).
 #![allow(
     clippy::unwrap_used,
@@ -41,7 +41,7 @@ async fn connect(addr: SocketAddr, codec: Codec) -> WsClient {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::http::HeaderValue;
     // THE LADDER'S TWO LIVE RUNGS (ADR-0017 §4): the debug client pins the legacy `?protocol=`
-    // rung, the binary client offers `accrete-cbor` as a SUBPROTOCOL — the rung that is echoed
+    // rung, the binary client offers `accrete-acc` as a SUBPROTOCOL — the rung that is echoed
     // back, so the handshake answer itself says which wire this socket speaks.
     let mut request = format!("ws://{addr}/ws")
         .into_client_request()
@@ -52,10 +52,10 @@ async fn connect(addr: SocketAddr, codec: Codec) -> WsClient {
                 .parse()
                 .expect("uri");
         }
-        Codec::Cbor => {
+        Codec::Acc => {
             request.headers_mut().insert(
                 "sec-websocket-protocol",
-                HeaderValue::from_static("accrete-cbor"),
+                HeaderValue::from_static("accrete-acc"),
             );
         }
     }
@@ -69,7 +69,7 @@ async fn connect(addr: SocketAddr, codec: Codec) -> WsClient {
             .and_then(|v| v.to_str().ok()),
         match codec {
             Codec::Json => None,
-            Codec::Cbor => Some("accrete-cbor"),
+            Codec::Acc => Some("accrete-acc"),
         },
         "the accepted subprotocol is echoed, and an unoffered one is absent"
     );
@@ -121,8 +121,8 @@ async fn steel_echo_json() {
 }
 #[tokio::test]
 #[cfg(feature = "steel")]
-async fn steel_echo_cbor() {
-    echo_round_trip(Codec::Cbor, "echo_steel").await;
+async fn steel_echo_acc() {
+    echo_round_trip(Codec::Acc, "echo_steel").await;
 }
 
 #[tokio::test]
@@ -132,8 +132,8 @@ async fn python_echo_json() {
 }
 #[tokio::test]
 #[cfg(feature = "python")]
-async fn python_echo_cbor() {
-    echo_round_trip(Codec::Cbor, "echo_python").await;
+async fn python_echo_acc() {
+    echo_round_trip(Codec::Acc, "echo_python").await;
 }
 
 // The nu booth rides the bgi fixture (ADR-0035) whose handler table is

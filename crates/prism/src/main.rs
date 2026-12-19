@@ -83,7 +83,7 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(&addr).await?;
     println!(
         "prism: ws://{addr}/ws — codec negotiated per connection \
-         (Sec-WebSocket-Protocol `accrete-json`|`accrete-cbor` → ?codec= → ?protocol= → json; \
+         (Sec-WebSocket-Protocol `accrete-json`|`accrete-acc` → ?codec= → ?protocol= → acc; \
          PRISM_CODECS pins the deployment, unknown names refused 4xx); \
          verbs: echo (steel|python|nushell), echo_sender, signup, login, broadcast, ping; \
          static: GET /code/<sha256> (ADR-0027 export); renderer leg: /channel (Message/Outflow)"
