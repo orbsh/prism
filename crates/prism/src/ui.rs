@@ -35,7 +35,7 @@
 use std::sync::Arc;
 
 use content::codec::ActiveCodec;
-use content::{Content, Outflow, SetOp};
+use content::{Content, Outflow, SetData, SetOp};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -1273,7 +1273,15 @@ async fn said_too_late(gw: &Gateway, device: identity::DeviceId) {
 /// operation: a remote write lands on the slot's data half and the page's own value wins where it
 /// has one (fluxen ADR 0031 §1, ADR 0038 §1). A venue fact is a value, not a drawing — and a `set`
 /// is how a value arrives now.
+///
+/// A `set` payload is the closed `SetData` enum (fluxen ADR 0080, wire v8): an array is a row
+/// list, anything else a node. Serialises back to the same JSON, so the venue's `set` speaks the
+/// same shape as before.
 fn slot_value(slot: &str, data: Value) -> Vec<Content<Value>> {
+    let data = match data {
+        Value::Array(rows) => SetData::Rows(rows),
+        other => SetData::Node(other),
+    };
     vec![Content::Set(SetOp {
         slot: slot.to_string(),
         data: Some(data),
