@@ -199,7 +199,10 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
         .send(Message::Text(
             serde_json::to_string(&Frame::Result(ToolResult {
                 call_id: call_id.clone(),
-                outcome: Ok(json!({"done": true, "value": null})),
+                outcome: Ok(effector_protocol::Payload::from_json(&json!({
+                    "done": true,
+                    "value": null
+                }))),
             }))
             .unwrap(),
         ))
