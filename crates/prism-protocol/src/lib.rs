@@ -141,9 +141,33 @@ impl Codec {
             Codec::Acc => {
                 // The frame as the generic value layer (fluxen acc, ADR 0080): the map
                 // `{"ev": …, "args": …}` with one-byte value tags and varints. The model,
-                // not the text, is shared across codecs.
-                let value = serde_json::to_value(frame).expect("Frame always serializes");
-                acc::encode_value_bytes(&value).expect("a Frame value always encodes")
+                // not the text, is shared across codecs. Each piece is encoded straight from
+                // the borrowed value: no `serde_json::Value` tree of the frame is built, so a
+                // large args object is copied zero times before the wire bytes.
+                const V_MAP: u8 = 9;
+                // Map keys use acc's per-entry key grammar (`0` varint + inline string),
+                // not the value-layer string frame.
+                let key_bytes = |name: &str| {
+                    let mut w = acc::Writer::new();
+                    w.put_usize(0);
+                    w.put_str(name);
+                    w.into_vec()
+                };
+                let ev_key = key_bytes("ev");
+                let args_key = key_bytes("args");
+                let ev_val = acc::encode_value_bytes(&serde_json::Value::String(frame.ev.clone()))
+                    .expect("a Frame value always encodes");
+                let args_val = acc::encode_value_bytes(&frame.args)
+                    .expect("a Frame value always encodes");
+                let payload_len =
+                    ev_key.len() + ev_val.len() + args_key.len() + args_val.len();
+                let mut w = acc::Writer::new();
+                w.put_variant_head(V_MAP, payload_len);
+                w.put_raw(&ev_key);
+                w.put_raw(&ev_val);
+                w.put_raw(&args_key);
+                w.put_raw(&args_val);
+                w.into_vec()
             }
         }
     }
