@@ -113,6 +113,7 @@ async fn declare(ws: &mut WsClient, alias: &str) -> Frame {
             node_alias: alias.to_string(),
             carriers: vec!["nu".into()],
             machine: "box-test".into(),
+            acc_frames: 0,
         })
         .unwrap(),
     ))

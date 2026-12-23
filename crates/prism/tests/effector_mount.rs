@@ -239,6 +239,7 @@ async fn effector_mount_refuses_alias_mismatch() {
         node_alias: "other-node".into(),
         carriers: vec!["steel".into()],
         machine: "box-test".into(),
+        acc_frames: 0,
     };
     ws.send(Message::Text(serde_json::to_string(&frame).unwrap()))
         .await

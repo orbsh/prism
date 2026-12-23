@@ -26,6 +26,36 @@ use effector_protocol::{Frame, HostFrame};
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 
+/// Wire codec of one node connection (effector ADR-0010): settled at the handshake. Both readers
+/// decode text as JSON and binary as acc unconditionally; the writer follows the settled codec.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameCodec {
+    Json,
+    Acc,
+}
+
+fn decode_frame_message(msg: &Message) -> anyhow::Result<Option<Frame>> {
+    match msg {
+        Message::Text(text) => Ok(Some(serde_json::from_str::<Frame>(text)?)),
+        Message::Binary(bytes) => Ok(Some(
+            effector_protocol::decode_frame_acc(bytes)
+                .map_err(|err| anyhow::anyhow!("acc frame: {err}"))?,
+        )),
+        _ => Ok(None),
+    }
+}
+
+fn encode_frame_message(codec: FrameCodec, frame: &Frame) -> anyhow::Result<Message> {
+    match codec {
+        FrameCodec::Json => Ok(Message::Text(serde_json::to_string(frame)?)),
+        FrameCodec::Acc => Ok(Message::Binary(
+            effector_protocol::encode_frame_acc(frame)
+                .map_err(|err| anyhow::anyhow!("acc frame: {err}"))?
+                .into(),
+        )),
+    }
+}
+
 /// Whose resources a remote call may touch. The realm recorded the owner when it dispatched the
 /// call (stamped from the turn's envelope); this plane only parses the text it is given. It does
 /// NOT look at the instance key: that key's shape is ADR-0018's vocabulary and belongs to the
@@ -99,18 +129,19 @@ pub(crate) async fn serve_mounted(
     // travel inside a frame is a credential inside a frame, and the connection already carries it.
     let credential = token.as_deref().map(crate::nodes::token_credential);
 
-    let (node_alias, carriers, class, machine) = match stream.next().await {
-        Some(Ok(Message::Text(text))) => match serde_json::from_str::<Frame>(&text)? {
-            Frame::Register {
+    let (node_alias, carriers, class, machine, acc_frames) = match stream.next().await {
+        Some(Ok(msg)) => match decode_frame_message(&msg)? {
+            Some(Frame::Register {
                 node_alias,
                 carriers,
                 class,
                 machine,
-            } if node_alias == path_alias => (node_alias, carriers, class, machine),
+                acc_frames,
+            }) if node_alias == path_alias => (node_alias, carriers, class, machine, acc_frames),
             // A claim that contradicts its own URL is refused like any other, and STATED: the
             // node operator has one socket and no log on this machine, so a reason that only
             // exists in the host's log is a reason nobody can act on.
-            Frame::Register { node_alias, .. } => {
+            Some(Frame::Register { node_alias, .. }) => {
                 let reason = format!(
                     "register alias '{node_alias}' does not match the mount path '{path_alias}' — \
                      the URL is the claim this socket arrived under"
@@ -118,8 +149,13 @@ pub(crate) async fn serve_mounted(
                 refuse(&mut sink, reason.clone()).await;
                 anyhow::bail!("register refused: {reason}")
             }
-            other => {
+            Some(other) => {
                 let reason = format!("expected Register, got {other:?}");
+                refuse(&mut sink, reason.clone()).await;
+                anyhow::bail!("register refused: {reason}")
+            }
+            None => {
+                let reason = "expected Register, got a non-frame message".to_string();
                 refuse(&mut sink, reason.clone()).await;
                 anyhow::bail!("register refused: {reason}")
             }
@@ -181,7 +217,14 @@ pub(crate) async fn serve_mounted(
         }
     }
 
-    sink.send(Message::Text(serde_json::to_string(&Frame::Registered)?))
+    // ADR-0010: settle the frame codec by the offered acc schema version; a mismatch (or an old
+    // node that never offered it) stays on JSON text.
+    let codec = if acc_frames == effector_protocol::FRAME_ACC_VERSION {
+        FrameCodec::Acc
+    } else {
+        FrameCodec::Json
+    };
+    sink.send(encode_frame_message(codec, &Frame::Registered)?)
         .await?;
 
     // A node that may be admitted becomes CALLABLE (ADR-0022): the vocabulary is the
@@ -274,7 +317,7 @@ pub(crate) async fn serve_mounted(
     tokio::spawn(async move {
         while let Some(frame) = rx.recv().await {
             if sink
-                .send(Message::Text(serde_json::to_string(&frame)?))
+                .send(encode_frame_message(codec, &frame)?)
                 .await
                 .is_err()
             {
@@ -286,8 +329,11 @@ pub(crate) async fn serve_mounted(
 
     // Reader loop: Result correlation + ctx-bridge Host frames.
     while let Some(msg) = stream.next().await {
-        let Message::Text(text) = msg? else { continue };
-        match serde_json::from_str::<Frame>(&text)? {
+        let msg = msg?;
+        let Some(frame) = decode_frame_message(&msg)? else {
+            continue;
+        };
+        match frame {
             Frame::Result(result) => {
                 // The table is the NODE's, not a realm's: one socket answers calls made from
                 // every realm the engine has, including a realm minted for a job.

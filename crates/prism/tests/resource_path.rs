@@ -107,6 +107,7 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
                 node_alias: "res-node".into(),
                 carriers: vec!["exec".into()],
                 machine: "box-test".into(),
+                acc_frames: 0,
             })
             .unwrap(),
         ))
