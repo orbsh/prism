@@ -674,7 +674,8 @@ fn encode_downlink(
     msg: &[Content<Value>],
 ) -> Result<Vec<u8>, content::codec::CodecError> {
     match codec {
-        ActiveCodec::Json => codec.encode(&msg.to_vec()),
+        ActiveCodec::Json => serde_json::to_vec(msg)
+            .map_err(|e| content::codec::CodecError::Encode(e.to_string())),
         ActiveCodec::Acc => {
             let value = serde_json::to_value(msg)
                 .map_err(|e| content::codec::CodecError::Encode(e.to_string()))?;
@@ -897,7 +898,13 @@ async fn dispatch(
     // per side, `event` belongs to the DOM and to aura). prism's own word for it is the intent
     // of this connection — local, not on any wire.
     let asked = uplink.dest.clone();
-    let data = uplink.data;
+    let data: Value = match serde_json::to_value(&uplink.data) {
+        Ok(value) => value,
+        Err(e) => {
+            eprintln!("prism: /channel uplink `{asked}` carries data that has no JSON form: {e}");
+            return;
+        }
+    };
     // A PAGE'S `dest` IS THE BARE NAME (the venue adds `ui:` on the way in and strips it on the
     // way out). An application author who copies the plane's name sends `ui:turn.submit`, and the
     // venue reads the marker as "this is already a view event" and paints it — it reaches no
