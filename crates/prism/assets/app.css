@@ -1,7 +1,7 @@
 /* The venue's own page CSS: the application's layout lives HERE, not in the renderer.
  *
  * The renderer ships a component vocabulary and a default look; the arrangement of a
- * particular application's page — which column takes the pressure, what a panel does at
+ * particular application's page — which column takes the pressure, what a frame does at
  * a narrow width — is the application's decision, and prism is the application's host.
  * prism serves this file at /app.css and links it into the entry document, after the
  * bundle's own sheets so these rules win without !important.

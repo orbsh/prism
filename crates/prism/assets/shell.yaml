@@ -62,20 +62,21 @@ children:
       # 消息与设置：右侧的功能都在这一个边栏里展开（贴视口 + 本地切换 = 抽屉）。
       # 不数未读 —— 未读数要"点一次才算已读"，操作繁琐、实现也要新机制；
       # 一个按钮打开列表就够了，列表读的是同一个 notice 槽。
-      - type: panel
+      - type: frame
         id: rail
         attrs:
           place: viewport
-          state: toggle
           direction: R
           width: min(34rem, 92vw)
+        head:
+          type: text
+          attrs:
+            class: [nogrow]
+          source:
+            default: 消息
+        open:
+          toggle: false
         children:
-          # 触发器
-          - type: text
-            attrs:
-              class: [nogrow]
-            source:
-              default: 消息
           # 边栏本体：纵向排列，以后新的功能往下加一节即可。
           - type: frame
             attrs:
@@ -95,15 +96,18 @@ children:
                   slot: admin
 
       # 设置：登录/登出与设备列表都由 venue 画进 auth 槽，这里只给一个入口。
-      - type: panel
+      - type: frame
         id: settings
         attrs:
           place: anchor
           class: [nogrow]
+        head:
+          type: text
+          source:
+            default: 设置
+        open:
+          toggle: false
         children:
-          - type: text
-            source:
-              default: 设置
           - type: frame
             attrs:
               class: [col, gap]
@@ -129,15 +133,15 @@ children:
   # ── 通知：右上角，一条一行，一次三条，四秒推进一格 ─────────────────────────────
   # 窗口：舞台一次放三条，计时器每四秒把窗口往后挪一格；离窗的行仍留在槽里（消息列表里看得见）。
   # 底纹挂在行上（每条通知自己是气泡），所以舞台空了容器什么也画不出来 —— 不需要显隐规则。
-  # 通知窗口：面板贴右上角（place: viewport + 位置 = 原来的 float），显隐跟着 notice 槽。
-  - type: panel
+  # 通知窗口：一个贴右上角的 viewport frame（place: viewport + 位置 = 原来的 float），
+  # 显隐由 open 的 notice 布尔槽决定。
+  - type: frame
     attrs:
       place: viewport
-      state: bound
       right: 1rem
       top: 1rem
       dismiss: false
-    source:
+    open:
       slot: notice
     children:
       - type: tiles
