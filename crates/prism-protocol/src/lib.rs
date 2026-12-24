@@ -141,9 +141,10 @@ impl Codec {
             Codec::Acc => {
                 // The frame as the generic value layer (fluxen acc, ADR 0080): the map
                 // `{"ev": …, "args": …}` with one-byte value tags and varints. The model,
-                // not the text, is shared across codecs. Each piece is encoded straight from
-                // the borrowed value: no `serde_json::Value` tree of the frame is built, so a
-                // large args object is copied zero times before the wire bytes.
+                // not the text, is shared across codecs. acc has no serde_json tree of its
+                // own: the string goes straight into the generic value layer and `args`
+                // crosses acc's JSON text boundary (the same conventions the tree path
+                // applied: `acc:` bytes, big integers as decimal literals).
                 const V_MAP: u8 = 9;
                 // Map keys use acc's per-entry key grammar (`0` varint + inline string),
                 // not the value-layer string frame.
@@ -155,9 +156,11 @@ impl Codec {
                 };
                 let ev_key = key_bytes("ev");
                 let args_key = key_bytes("args");
-                let ev_val = acc::encode_value_bytes(&serde_json::Value::String(frame.ev.clone()))
+                let ev_val = acc::encode_value_bytes(&acc::Value::Str(frame.ev.clone()))
                     .expect("a Frame value always encodes");
-                let args_val = acc::encode_value_bytes(&frame.args)
+                let args_text =
+                    serde_json::to_string(&frame.args).expect("Frame always serializes");
+                let args_val = acc::encode_value_json(args_text.as_str())
                     .expect("a Frame value always encodes");
                 let payload_len =
                     ev_key.len() + ev_val.len() + args_key.len() + args_val.len();
@@ -176,9 +179,9 @@ impl Codec {
         match self {
             Codec::Json => serde_json::from_slice(bytes).map_err(|e| ProtocolError(e.to_string())),
             Codec::Acc => {
-                let value =
-                    acc::decode_value_bytes(bytes).map_err(|e| ProtocolError(e.to_string()))?;
-                serde_json::from_value(value).map_err(|e| ProtocolError(e.to_string()))
+                let text =
+                    acc::decode_value_json(bytes).map_err(|e| ProtocolError(e.to_string()))?;
+                serde_json::from_str(&text).map_err(|e| ProtocolError(e.to_string()))
             }
         }
     }
