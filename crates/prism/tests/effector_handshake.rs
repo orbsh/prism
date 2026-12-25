@@ -115,7 +115,7 @@ async fn declare(ws: &mut WsClient, alias: &str) -> Frame {
             machine: "box-test".into(),
             acc_frames: 0,
         })
-        .unwrap(),
+        .unwrap().into(),
     ))
     .await
     .unwrap();

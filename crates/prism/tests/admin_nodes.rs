@@ -232,7 +232,7 @@ async fn ws_and_fallthrough_coexist() {
         }
     }
     ws.send(Message::Text(
-        serde_json::to_string(&Frame::new("echo_steel", json!({"x": 1}))).unwrap(),
+        serde_json::to_string(&Frame::new("echo_steel", json!({"x": 1}))).unwrap().into(),
     ))
     .await
     .unwrap();

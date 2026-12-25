@@ -10,25 +10,25 @@ prism-protocol = { path = "../prism-protocol" }
 # separate okm instance (ADR-0017 §7 amendment) — okm here is PRISM's
 # storage, not aura's (aura sees identity only as payload metadata).
 okm-core = { git = "https://github.com/orbsh/okm", branch = "main", features = ["fjall"] }
-argon2 = "0.5"
+argon2 = "0.6"
+getrandom = "0.4"
 aura-booth = { git = "https://github.com/orbsh/aura", branch = "main" }
 aura-engine = { git = "https://github.com/orbsh/aura", branch = "main" }
 # The bin chooses the engine's storage (PRISM_ENGINE): `Engine::start` takes aura's config
 # type, so the venue names it here rather than growing a second, prism-shaped copy.
 aura-config = { git = "https://github.com/orbsh/aura", branch = "main" }
-serde = { workspace = true }
 serde_json = { workspace = true }
 # The CONTENT codec (gravity ADR-0013): a booth may hand over its frame CBOR-encoded,
 # and `ui::forward` decodes it back to the same `Value` the JSON path sends.
 ciborium = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }
-tokio-tungstenite = { version = "0.24", features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", features = ["handshake"] }
 futures-util = "0.3"
-base64 = "0.22"
+base64 = "0.23"
 # Node tokens hash to their registry credential (SHA-256 hex): the store keeps the digest,
 # never the token (ADR-0003) — high entropy means no KDF is needed for it.
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
 aura-realm = { git = "https://github.com/orbsh/aura", branch = "main" }
 gravity-booth = { git = "https://github.com/orbsh/gravity", branch = "main" }
@@ -52,13 +52,13 @@ tempfile = "3"
 score-core = { git = "https://github.com/orbsh/score", branch = "main" }
 mem-server = { git = "https://github.com/orbsh/krystallizer", branch = "main" }
 axum = "0.8"
-tokio-tungstenite = { version = "0.24", features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", features = ["handshake"] }
 effector-config = { git = "https://github.com/orbsh/effector", branch = "main" }
 # The e2e fixtures declare their k10r rows over the real HTTP doors. Async on
 # purpose: a blocking client inside the test's own runtime blocks the executor the
 # server side runs on, and the test hangs instead of failing (0.12, rustls: no
 # OpenSSL to link).
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 [features]
 default = ["steel", "python", "fjall"]

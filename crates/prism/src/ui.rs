@@ -745,7 +745,7 @@ pub(crate) async fn serve(
             let frame = tokio::select! {
                 msg = rx.recv() => match msg {
                     Some(msg) => match encode_downlink(&writer_codec, &msg) {
-                        Ok(bytes) => Ws::Binary(bytes),
+                        Ok(bytes) => Ws::Binary(bytes.into()),
                         Err(e) => {
                             eprintln!("prism: /channel encode failed: {e}");
                             continue;
@@ -756,7 +756,7 @@ pub(crate) async fn serve(
                 },
                 // The venue gave up on this leg (it fell too far behind): close, do not patch up.
                 _ = killed.changed() => break,
-                _ = beat.tick() => Ws::Ping(Vec::new()),
+                _ = beat.tick() => Ws::Ping(Vec::new().into()),
             };
             if write.send(frame).await.is_err() {
                 break;
@@ -813,8 +813,8 @@ pub(crate) async fn serve(
         };
         let Some(msg) = next else { break };
         let bytes = match msg? {
-            Ws::Binary(b) => b,
-            Ws::Text(t) => t.into_bytes(),
+            Ws::Binary(b) => b.to_vec(),
+            Ws::Text(t) => t.as_str().as_bytes().to_vec(),
             Ws::Close(_) => break,
             Ws::Pong(_) => {
                 heard = std::time::Instant::now();

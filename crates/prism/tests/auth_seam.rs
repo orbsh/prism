@@ -52,7 +52,7 @@ async fn open_ui(addr: SocketAddr) -> WsClient {
 }
 
 async fn send_uplink(ws: &mut WsClient, value: serde_json::Value) {
-    ws.send(Message::Text(value.to_string())).await.unwrap();
+    ws.send(Message::Text(value.to_string().into())).await.unwrap();
 }
 
 /// One message = one action list. A map here is exactly what the real renderer refuses, so the helper
@@ -65,8 +65,8 @@ async fn recv_ops(ws: &mut WsClient) -> Vec<serde_json::Value> {
             .expect("stream ended")
             .expect("ws msg");
         let bytes = match msg {
-            Message::Text(t) => t.into_bytes(),
-            Message::Binary(b) => b,
+            Message::Text(t) => t.as_str().as_bytes().to_vec(),
+            Message::Binary(b) => b.to_vec(),
             Message::Close(_) => panic!("server closed"),
             _ => continue,
         };
@@ -216,7 +216,7 @@ async fn connect(addr: SocketAddr, query: &str) -> (WsClient, serde_json::Value)
 }
 
 async fn send(ws: &mut WsClient, frame: &Frame) {
-    ws.send(Message::Text(serde_json::to_string(frame).unwrap()))
+    ws.send(Message::Text(serde_json::to_string(frame).unwrap().into()))
         .await
         .unwrap();
 }

@@ -101,11 +101,12 @@ impl Node {
 /// SHA-256 hex of it: a node token is already high-entropy randomness, so a slow KDF buys
 /// nothing here; what matters is that the registry never holds the token, so a dump of the node
 /// table is not a set of keys. The token is returned to the operator ONCE, at minting.
+#[allow(clippy::expect_used)]
 pub fn mint_token() -> (String, String) {
-    use argon2::password_hash::rand_core::RngCore as _;
     use base64::Engine as _;
     let mut bytes = [0u8; 32];
-    argon2::password_hash::rand_core::OsRng.fill_bytes(&mut bytes);
+    // No OS randomness means no token: a credential without entropy is not one.
+    getrandom::fill(&mut bytes).expect("prism: the OS could not produce randomness for a token");
     let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     let credential = token_credential(&token);
     (token, credential)

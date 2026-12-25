@@ -121,7 +121,7 @@ async fn ws_still_upgrades_on_the_shared_loop() {
     assert_eq!(f.ev, "connected");
 
     ws.send(Message::Text(
-        serde_json::to_string(&Frame::new("echo_steel", serde_json::json!({"msg": "hi"}))).unwrap(),
+        serde_json::to_string(&Frame::new("echo_steel", serde_json::json!({"msg": "hi"}))).unwrap().into(),
     ))
     .await
     .unwrap();

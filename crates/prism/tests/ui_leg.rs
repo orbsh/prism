@@ -214,7 +214,7 @@ async fn recv_speech(ws: &mut WsClient, want: &[&str]) -> (String, String, Value
 }
 
 async fn send_uplink(ws: &mut WsClient, value: Value) {
-    ws.send(Ws::Text(serde_json::to_string(&value).unwrap()))
+    ws.send(Ws::Text(serde_json::to_string(&value).unwrap().into()))
         .await
         .unwrap();
 }

@@ -266,7 +266,7 @@ async fn a_page_opens_on_the_first_island_and_moves_on_request() {
             "dest": "island",
             "data": "beta"
         }))
-        .unwrap(),
+        .unwrap().into(),
     ))
     .await
     .expect("the uplink goes out");

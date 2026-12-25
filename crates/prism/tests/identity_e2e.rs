@@ -88,7 +88,7 @@ async fn connect(addr: SocketAddr) -> (WsClient, Ident) {
 }
 
 async fn send(ws: &mut WsClient, frame: &Frame) {
-    ws.send(Message::Text(serde_json::to_string(frame).unwrap()))
+    ws.send(Message::Text(serde_json::to_string(frame).unwrap().into()))
         .await
         .unwrap();
 }

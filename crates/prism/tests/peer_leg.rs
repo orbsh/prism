@@ -132,7 +132,7 @@ async fn recv_json(ws: &mut WsClient) -> Value {
 }
 
 async fn send_json(ws: &mut WsClient, v: Value) {
-    ws.send(Ws::Text(v.to_string())).await.expect("send");
+    ws.send(Ws::Text(v.to_string().into())).await.expect("send");
 }
 
 /// A program's `ui:<name>` event reaches the booth that declared it, and the booth's answer

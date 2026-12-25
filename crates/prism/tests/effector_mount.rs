@@ -241,7 +241,7 @@ async fn effector_mount_refuses_alias_mismatch() {
         machine: "box-test".into(),
         acc_frames: 0,
     };
-    ws.send(Message::Text(serde_json::to_string(&frame).unwrap()))
+    ws.send(Message::Text(serde_json::to_string(&frame).unwrap().into()))
         .await
         .unwrap();
 

@@ -1159,7 +1159,7 @@ impl Gateway {
             let mut rx = rx;
             while let Some(frame) = rx.recv().await {
                 if write
-                    .send(Message::Binary(codec.encode(&frame)))
+                    .send(Message::Binary(codec.encode(&frame).into()))
                     .await
                     .is_err()
                 {
@@ -1197,8 +1197,8 @@ impl Gateway {
     ) -> anyhow::Result<()> {
         while let Some(msg) = read.next().await {
             let bytes = match msg? {
-                Message::Binary(b) => b,
-                Message::Text(t) => t.into_bytes(),
+                Message::Binary(b) => b.to_vec(),
+                Message::Text(t) => t.as_str().as_bytes().to_vec(),
                 Message::Close(_) => break,
                 _ => continue, // ping/pong stay inside tungstenite
             };

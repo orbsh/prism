@@ -632,7 +632,7 @@ type WsClient =
 async fn send(ws: &mut WsClient, frame: &prism_protocol::Frame) {
     use futures_util::SinkExt;
     ws.send(tokio_tungstenite::tungstenite::Message::Text(
-        serde_json::to_string(frame).unwrap(),
+        serde_json::to_string(frame).unwrap().into(),
     ))
     .await
     .unwrap();

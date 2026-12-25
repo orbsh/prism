@@ -19,7 +19,7 @@
 
 use anyhow::anyhow;
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Argon2,
 };
 use aura_booth::{Body, BoothType, Concurrency, Ctx, ReceiveDecl, RouteResolution};
@@ -374,9 +374,8 @@ fn signed_in_screen(who: &str) -> Value {
 }
 
 fn hash_password(password: &str) -> anyhow::Result<String> {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|h| h.to_string())
         .map_err(|e| anyhow!("hash: {e}"))
 }

@@ -81,7 +81,7 @@ async fn connect(addr: SocketAddr, codec: Codec) -> WsClient {
 
 async fn send_frame(ws: &mut WsClient, codec: Codec, frame: &Frame) {
     let bytes = codec.encode(frame);
-    ws.send(Message::Binary(bytes)).await.unwrap();
+    ws.send(Message::Binary(bytes.into())).await.unwrap();
 }
 
 /// Read one frame, skipping nothing (the gateway's only chatter is the
@@ -197,7 +197,7 @@ async fn unknown_type_is_error_value_not_close() {
 async fn garbage_is_error_value_not_close() {
     let addr = boot().await;
     let mut ws = connect(addr, Codec::Json).await;
-    ws.send(Message::Binary(b"not json".to_vec()))
+    ws.send(Message::Binary(b"not json".to_vec().into()))
         .await
         .unwrap();
     let f = recv_frame(&mut ws, Codec::Json).await;

@@ -109,7 +109,7 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
                 machine: "box-test".into(),
                 acc_frames: 0,
             })
-            .unwrap(),
+            .unwrap().into(),
         ))
         .await
         .unwrap();
@@ -152,7 +152,7 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
                 kind: "git".into(),
                 write: false,
             })
-            .unwrap(),
+            .unwrap().into(),
         ))
         .await
         .unwrap();
@@ -182,7 +182,7 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
                 kind: "archive".into(),
                 write: false,
             })
-            .unwrap(),
+            .unwrap().into(),
         ))
         .await
         .unwrap();
@@ -204,7 +204,7 @@ async fn a_turn_declares_a_resource_and_the_venue_mints_and_records_it() {
                     "value": null
                 }))),
             }))
-            .unwrap(),
+            .unwrap().into(),
         ))
         .await
         .unwrap();

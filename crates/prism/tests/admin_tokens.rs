@@ -44,7 +44,7 @@ async fn boot_with_account(login: &str, password: &str) -> (std::net::SocketAddr
         json!({ "login_name": login, "password": password }),
     );
     ws.send(tokio_tungstenite::tungstenite::Message::Text(
-        serde_json::to_string(&signup).unwrap(),
+        serde_json::to_string(&signup).unwrap().into(),
     ))
     .await
     .unwrap();

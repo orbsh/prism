@@ -47,7 +47,7 @@ fn decode_frame_message(msg: &Message) -> anyhow::Result<Option<Frame>> {
 
 fn encode_frame_message(codec: FrameCodec, frame: &Frame) -> anyhow::Result<Message> {
     match codec {
-        FrameCodec::Json => Ok(Message::Text(serde_json::to_string(frame)?)),
+        FrameCodec::Json => Ok(Message::Text(serde_json::to_string(frame)?.into())),
         FrameCodec::Acc => Ok(Message::Binary(
             effector_protocol::encode_frame_acc(frame)
                 .map_err(|err| anyhow::anyhow!("acc frame: {err}"))?
@@ -84,7 +84,7 @@ where
 {
     let frame = Frame::Refused { reason };
     if let Ok(text) = serde_json::to_string(&frame) {
-        let _ = sink.send(Message::Text(text)).await;
+        let _ = sink.send(Message::Text(text.into())).await;
     }
 }
 
