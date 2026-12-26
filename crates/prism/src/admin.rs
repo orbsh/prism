@@ -155,7 +155,7 @@ pub(crate) fn serve_admin(
                             _ => "container",
                         },
                         "encoding": match m.encoding {
-                            aura_booth::Encoding::Cbor => "cbor",
+                            aura_booth::Encoding::Acc => "acc",
                             aura_booth::Encoding::Json => "json",
                         },
                         "registered": live.contains(&m.type_name),

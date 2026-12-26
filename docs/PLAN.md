@@ -18,6 +18,7 @@ The model lives in `docs/MODELING.md`, the decisions in `docs/adr/`, the archite
 - [x] 7 — User addressing: an emit names `device` or `user` — 2026-11-09 — [ADR-0018](adr/0018-device-is-not-a-channel.md) §3
 - [x] 8 — The account device surface: `devices` and `alias` — 2026-11-09
 - [x] 9 — Liveness on `/channel` is the socket's: the server pings every 10 s, a browser answers from its network stack, `Pong` is read and never dispatched, three missed answers end the leg; nothing is written in the page's vocabulary. (The framework's `__ping__`/`__pong__` were removed 2026-12-09 — fluxen ADR 0044, revised.) — 2026-11-25 — [ADR-0017](adr/0017-prism-connection-plane.md) §4
+- [x] 10 — Codec alignment with the stack's acc wire — 2026-12-26: the mount vocabulary parses `"acc"` (with `"cbor"` as the retired alias) into `aura_booth::Encoding::Acc` and `GET /admin/mounts` answers `"acc"`; `ui::decode_content` decodes the booth content envelope `{"$acc": "<base64>"}` through `induction_protocol::payload_bytes` + `decode_acc_value`; ciborium leaves prism. Decisions live with the owners: induction ADR-0004, effector ADR-0012, gravity ADR-0022, aura ADR-0064
 
 ## Next
 

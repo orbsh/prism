@@ -68,7 +68,7 @@ impl Language {
         };
         let encoding = match v.get("encoding").and_then(Value::as_str) {
             None | Some("json") => Encoding::Json,
-            Some("cbor") => Encoding::Cbor,
+            Some("acc") | Some("cbor") => Encoding::Acc,
             Some(other) => anyhow::bail!("language entry: unknown encoding `{other}`"),
         };
         let requires = match v.get("requires").and_then(Value::as_str) {
@@ -157,7 +157,8 @@ pub struct MountDecl {
     /// The runner: the process carrier's argv spec, or a carrier's source.
     pub runner: String,
     /// The frame codec for the process carriers (JSON default — a runner
-    /// script cannot speak CBOR; an induction guest may declare it).
+    /// script cannot speak acc; an induction guest may declare it; `cbor`
+    /// is the retired spelling parsed as acc).
     pub encoding: Encoding,
 }
 
@@ -173,7 +174,7 @@ impl MountDecl {
         };
         let encoding = match v.get("encoding").and_then(Value::as_str) {
             None | Some("json") => Encoding::Json,
-            Some("cbor") => Encoding::Cbor,
+            Some("acc") | Some("cbor") => Encoding::Acc,
             Some(other) => anyhow::bail!("mount manifest: unknown encoding `{other}`"),
         };
         // `requires` is absent from a manifest entry unless the mount must run on bare metal: a

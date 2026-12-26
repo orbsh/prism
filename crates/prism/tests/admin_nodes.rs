@@ -276,8 +276,9 @@ async fn a_failed_delivery_is_readable_over_http() {
     aura_realm::Realm::emit(&realm, None, "ui:missing", json!({"who": "tester"}))
         .await
         .expect("emit");
-    // The consumer drains on its own poll: give the pass room before asking.
-    for _ in 0..40 {
+    // The consumer drains on its own poll: give the pass room before asking. Debug steel finishes
+    // the first failing call in a few seconds; 40 × 50 ms was too tight.
+    for _ in 0..200 {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         let (_, _, rows) = request(addr, "GET", "/admin/dead", None).await;
         let rows = rows.as_array().cloned().unwrap_or_default();
