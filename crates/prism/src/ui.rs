@@ -308,10 +308,9 @@ pub(crate) async fn install(
         // page (or any transport) from forging an internal event — so the venue subscribes to
         // the prefix, not to a list of names it would have to know in advance.
         receives: vec![aura_booth::ReceiveDecl {
-            // WITH the star: aura's consumer decides "wildcard" by `event.ends_with('*')`
-            // (`realm/src/instance.rs`), and a declaration without it would bind an exact queue
-            // named `ui:` that nothing ever publishes to — the route matches, the delivery
-            // silently never happens.
+            // A whole-segment wildcard (ADR-0065 §3): aura classifies a pattern by its
+            // segments (`ui:*` second segment `*`), and a declaration without the `*` would
+            // bind an exact queue named `ui:` that nothing ever publishes to.
             event: format!("{UI_PREFIX}*"),
             entry: None,
             resolution: aura_booth::RouteResolution::Singleton,
@@ -320,8 +319,11 @@ pub(crate) async fn install(
             // delivers, never on the act of delivering them.
             auth: false,
             delivery: aura_booth::Delivery::Durable,
+            priority: 0,
         }],
         concurrency: aura_booth::Concurrency::Queued,
+        emits: Vec::new(),
+        dispatches: Vec::new(),
     };
     match engine.register(booth).await {
         Ok(()) => println!(

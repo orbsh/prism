@@ -37,8 +37,11 @@ fn sink(seen: Arc<Mutex<Vec<Value>>>) -> BoothType {
             wildcard: false,
             auth: false,
             delivery: Delivery::Durable,
+            priority: 0,
         }],
         concurrency: Concurrency::Queued,
+        emits: Vec::new(),
+        dispatches: Vec::new(),
     }
 }
 

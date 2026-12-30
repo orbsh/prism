@@ -200,6 +200,8 @@ async fn install_sentinel(engine: &Engine, password: &str) -> prism::identity::U
         hooks: std::collections::BTreeMap::new(),
         receives: Vec::new(),
         concurrency: aura_booth::Concurrency::Queued,
+        emits: Vec::new(),
+        dispatches: Vec::new(),
     };
     engine.register(booth).await.unwrap();
     user

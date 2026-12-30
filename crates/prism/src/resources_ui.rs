@@ -81,6 +81,7 @@ pub(crate) async fn install(engine: &aura_engine::Engine) {
                 // venue checks the declaration, not the booth).
                 auth: true,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
             // WHERE THE PERSON WALKED, in the same broadcast every region gets. Without this the
             // page exists in the navigation and nowhere else: a tab that opens onto nothing.
@@ -91,9 +92,12 @@ pub(crate) async fn install(engine: &aura_engine::Engine) {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
         ],
         concurrency: aura_booth::Concurrency::Queued,
+        emits: vec![SCREEN_EVENT.to_string()],
+        dispatches: Vec::new(),
     };
     match engine.register(booth).await {
         Ok(()) => {

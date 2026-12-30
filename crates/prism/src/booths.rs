@@ -79,7 +79,9 @@ pub fn echo_booths() -> Vec<Echo> {
         // collector binds the handler under that same name (delivery addresses handlers by event
         // name). The body EMITS its answer: a delivery discards a booth's return value, and the
         // page is reached by an event, never by an answer.
-        source: r#"(define (echo_frame args)
+        source: r#"(define (interface_schema args)
+  (hash "emits" (list "ui:echo_frame.out")))
+(define (echo_frame args)
   (ctx.emit
     (hash "event" "ui:echo_frame.out"
           "data" (hash "name" "ui:echo_frame.out"
@@ -97,7 +99,9 @@ pub fn echo_booths() -> Vec<Echo> {
     v.push(Echo {
         type_name: "echo_gate",
         language: "steel",
-        source: r#"(define (echo_gate args)
+        source: r#"(define (interface_schema args)
+  (hash "emits" (list "ui:echo_gate.out")))
+(define (echo_gate args)
   (ctx.emit
     (hash "event" "ui:echo_gate.out"
           "data" (hash "name" "ui:echo_gate.out"

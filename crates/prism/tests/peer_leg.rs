@@ -95,8 +95,11 @@ async fn boot(app: &str) -> (SocketAddr, Arc<Gateway>) {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             }],
             concurrency: aura_booth::Concurrency::Queued,
+            emits: vec!["ui:turn.delta".into(), "ui:turn.done".into()],
+            dispatches: Vec::new(),
         };
         engine.register(booth).await.unwrap();
     }

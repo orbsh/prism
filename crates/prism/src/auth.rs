@@ -200,6 +200,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
             ReceiveDecl {
                 event: LOGIN_FACT.to_string(),
@@ -208,6 +209,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
             ReceiveDecl {
                 event: LOGOUT_FACT.to_string(),
@@ -216,6 +218,7 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
             ReceiveDecl {
                 event: AUTH_REQUIRED.to_string(),
@@ -224,9 +227,13 @@ pub async fn install(engine: &Engine, store: FjallStore) -> anyhow::Result<()> {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             },
         ],
         concurrency: Concurrency::Queued,
+        // ADR-0065 §1: the auth booth publishes the screen it draws.
+        emits: vec![AUTH_SCREEN.to_string()],
+        dispatches: Vec::new(),
     };
     engine.register(booth).await
 }

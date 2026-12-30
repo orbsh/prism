@@ -138,7 +138,7 @@ pub fn vocabulary_from_env() -> anyhow::Result<Vec<Language>> {
 /// serving it.
 #[derive(Clone, Debug)]
 pub struct MountDecl {
-    /// The callable type name — what `ctx.invoke` addresses.
+    /// The callable type name — what a mount addresses (event-addressed dispatch, aura ADR-0065).
     pub type_name: String,
     /// The node's alias; must equal the dial-in path/frame alias.
     pub node_alias: String,
@@ -222,6 +222,10 @@ impl MountDecl {
             hooks: BTreeMap::new(),
             receives: vec![],
             concurrency: aura_booth::Concurrency::Queued,
+            // ADR-0065 §1: a mount's code is delivered dynamically, so the type declares
+            // the pattern `**` (it may publish whatever the delivered operation names).
+            emits: vec!["**".into()],
+            dispatches: Vec::new(),
         }
     }
 }

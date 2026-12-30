@@ -52,7 +52,7 @@ Its two halves went to their owners (§1, §2). Keeping it would put a second an
 - **A machine is callable the moment its token is approved**, and a personal laptop needs no manifest line.
 - **The vocabulary is one list for the whole installation**, so "which languages can this venue run" has one answer, and adding a language is one deployment change.
 - **The call-time failure is the design**: a node without python's artifact sells a python mount that fails. The listing cannot know (it would have to ask every node what it installed and believe the answer); the failure names the mount, and the environment gets fixed.
-- **A type name encodes two facts nobody parses**: `{alias}.{language}` is readable for an operator and treated as opaque by everything else (`ctx.invoke` takes a name, not a path).
+- **A type name encodes two facts nobody parses**: `{alias}.{language}` is readable for an operator and treated as opaque by everything else (`ctx.dispatch` takes a name, not a path).
 - **In `open` posture a dial mints types.** That is the posture's trade, stated at the dial: whoever can reach the gateway is a node, so an alias that dials becomes callable. `required` posture mints only from approved rows.
 
 ## Tests

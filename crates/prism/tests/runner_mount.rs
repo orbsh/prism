@@ -16,7 +16,7 @@
     clippy::panic_in_result_fn
 )]
 
-use aura_booth::{Body, InstanceId, InstanceKey};
+use aura_booth::{Body, BoothType, Concurrency, Delivery, InstanceId, InstanceKey, ReceiveDecl, RouteResolution};
 use prism::{identity::Registry, mounts::MountDecl, Gateway};
 use std::time::Duration;
 
@@ -273,29 +273,66 @@ async fn a_mount_runs_delivered_code_with_zero_per_operation_registration() {
         "guest-scope state survives between calls (residency, not a fresh process)"
     );
 
-    // The ctx bridge out of the resident guest (ADR-0001 §8): the delivered
-    // script calls the sibling nu mount through the host realm and gets its
-    // VALUE back. It runs on an executor that has ALREADY served two calls —
-    // the bridge is per-call state (it carries the enclosing remote call's
-    // id), so an executor that kept only its cold-start bridge would answer
-    // "unknown call_id" here instead of reaching the sibling.
-    let bridged = engine
+    // The ctx bridge out of the resident guest (ADR-0001 §8; the direct
+    // `ctx.invoke` retired with aura ADR-0065): the delivered script emits an
+    // event through the host realm, observed by a subscriber. It runs on an
+    // executor that has ALREADY served two calls — the bridge is per-call
+    // state (it carries the enclosing remote call's id), so an executor that
+    // kept only its cold-start bridge could not reach the realm here.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+    let collector = std::sync::Arc::clone(&seen);
+    engine
+        .register(BoothType {
+            name: "runner_note_sink".into(),
+            body: Body::Rust(std::sync::Arc::new(move |_ctx, args| {
+                let collector = std::sync::Arc::clone(&collector);
+                Box::pin(async move {
+                    collector.lock().unwrap().push(args);
+                    Ok(serde_json::Value::Null)
+                })
+            })),
+            idle_ttl: None,
+            max_exec: None,
+            hooks: std::collections::BTreeMap::new(),
+            receives: vec![ReceiveDecl {
+                event: "runner:note".into(),
+                entry: None,
+                resolution: RouteResolution::Singleton,
+                wildcard: false,
+                auth: false,
+                delivery: Delivery::Durable,
+                priority: 0,
+            }],
+            concurrency: Concurrency::Queued,
+            emits: Vec::new(),
+            dispatches: Vec::new(),
+        })
+        .await
+        .unwrap();
+    let emitted = engine
         .invoke(
             resident_target.clone(),
             "execute",
             serde_json::json!({
-                "code": "import json\nr = ctx_invoke('runner_nu', 'runner-1', 'execute', \
-                         {'code': 'let req = (open --raw /dev/stdin | from json)\\n{sum: ($req.args.n + 3)} | to json', \
-                         'args': {'n': 4}})\nprint(json.dumps({'bridged': r}))"
+                "code": "import json\nctx_emit('runner:note', {'ok': True})\nprint(json.dumps({'emitted': True}))"
             }),
         )
         .await
         .unwrap();
     assert_eq!(
-        bridged,
-        serde_json::json!({ "bridged": { "sum": 7 } }),
-        "the resident guest's ctx_invoke reached the sibling mount through the host realm"
+        emitted,
+        serde_json::json!({ "emitted": true }),
+        "the resident guest ran delivered code"
     );
+    for _ in 0..100 {
+        if !seen.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let got = seen.lock().unwrap();
+    assert_eq!(got.len(), 1, "the resident guest's ctx.emit reached the realm: {got:?}");
+    assert_eq!(got[0]["ok"], serde_json::json!(true));
 
     // A mount whose CARRIER this node was not built with: the carrier names
     // it, per call, as an error — the manifest↔carriers note at dial-in exists

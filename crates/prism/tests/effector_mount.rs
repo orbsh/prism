@@ -78,10 +78,13 @@ fn effector_config(port: u16, alias: &str) -> effector_config::EffectorConfig {
 }
 
 const SRC: &str = r#"
+(define (interface_schema args)
+  (hash "dispatches" (hash "echo:call" (hash "mode" "read"))))
 (define (double args)
-  (let* ((echoed (ctx.invoke (hash "type" "echo" "key" "e1" "handler" "execute" "args" (hash "x" 1)))))
+  (let* ((entries (ctx.dispatch (hash "event" "echo:call" "args" (hash "k" "e1" "x" 1))))
+         (echoed (hash-ref (hash-ref (car entries) "ok") "x")))
     (hash "doubled" (* 2 (hash-ref args "n"))
-          "echo" (hash-ref echoed "x"))))
+          "echo" echoed)))
 "#;
 
 #[tokio::test]
@@ -92,12 +95,14 @@ async fn effector_mount_roundtrip_and_presence() {
     // round trip (which needs `code_base_url`) is its own test below, and it
     // is the one that serves code.
 
-    // Local target for the effector's ctx.invoke.
+    // Local subscriber for the effector script's ctx.dispatch (aura ADR-0065 §4).
     engine
         .register(BoothType::script(
             "echo",
             "steel",
-            r#"(define (execute args) args)"#,
+            r#"(define (interface_schema args)
+  (hash "receives" (hash "echo:call" (hash "key" "k" "entry" "execute"))))
+(define (execute args) args)"#,
         ))
         .await
         .unwrap();
@@ -155,7 +160,7 @@ async fn effector_mount_remote_call_roundtrip() {
     let engine = gw.engine.clone();
     tokio::spawn(async move { gw.serve(listener).await.unwrap() });
 
-    // The remote booth type + the local ctx.invoke target.
+    // The remote booth type + the local ctx.dispatch subscriber.
     engine
         .register(BoothType {
             name: "remote-counter".into(),
@@ -172,6 +177,13 @@ async fn effector_mount_remote_call_roundtrip() {
             hooks: BTreeMap::new(),
             receives: vec![],
             concurrency: aura_booth::Concurrency::Queued,
+            emits: Vec::new(),
+            dispatches: vec![aura_booth::DispatchDecl {
+                event: "echo:call".into(),
+                mode: aura_booth::DispatchMode::Read,
+                required: false,
+                reply: None,
+            }],
         })
         .await
         .unwrap();
@@ -179,7 +191,9 @@ async fn effector_mount_remote_call_roundtrip() {
         .register(BoothType::script(
             "echo",
             "steel",
-            r#"(define (execute args) args)"#,
+            r#"(define (interface_schema args)
+  (hash "receives" (hash "echo:call" (hash "key" "k" "entry" "execute"))))
+(define (execute args) args)"#,
         ))
         .await
         .unwrap();
@@ -198,7 +212,7 @@ async fn effector_mount_remote_call_roundtrip() {
     }
 
     // Invoke through the wire: prism's mount hands the connection to
-    // the realm, the remote executor executes, ctx.invoke resolves
+    // the realm, the remote executor executes, ctx.dispatch resolves
     // against prism's own realm.
     let out = engine
         .invoke(
@@ -214,7 +228,7 @@ async fn effector_mount_remote_call_roundtrip() {
     assert_eq!(
         out,
         serde_json::json!({"doubled": 8, "echo": 1}),
-        "ctx invoke resolved over the wire through the mount"
+        "ctx.dispatch resolved over the wire through the mount"
     );
 }
 
