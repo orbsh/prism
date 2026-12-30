@@ -289,8 +289,11 @@ async fn connect_is_an_event_and_the_application_answers_it() {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             }],
             concurrency: aura_booth::Concurrency::Queued,
+            emits: Vec::new(),
+            dispatches: Vec::new(),
         })
         .await
         .expect("register the connect probe");
@@ -411,8 +414,11 @@ async fn a_disconnect_is_a_fact_for_the_application() {
                 wildcard: false,
                 auth: false,
                 delivery: aura_booth::Delivery::Durable,
+                priority: 0,
             }],
             concurrency: aura_booth::Concurrency::Queued,
+            emits: Vec::new(),
+            dispatches: Vec::new(),
         })
         .await
         .expect("register the disconnect probe");
