@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-# The wire crate left fluxen's tree (fluxen 8c8cdda): acc lives in its own repository, now v0.11.0 (wire 11).
+# The wire crate left fluxen's tree (fluxen 8c8cdda): acc lives in its own repository, now v0.12.2 (wire 12).
 acc = { git = "https://github.com/orbsh/acc", branch = "main" }
 
 [lints]
