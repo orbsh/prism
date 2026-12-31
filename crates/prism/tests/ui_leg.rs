@@ -506,10 +506,10 @@ async fn the_auth_declaration_gates_the_renderer_leg() {
     // application learns of a dropped event) and the person's (`notice`). Both, in either order.
     let said = recv_named(&mut ws, ["auth.required", "notice"]).await;
     // The notice is a ROW (say()'s rule), so its words live where a text node's do:
-    // `bind.value.default`. Reading `detail` here is what made this suite fail on the shape it
+    // `slot.value.default`. Reading `detail` here is what made this suite fail on the shape it
     // thought the wire had rather than the one it has.
     assert!(
-        said["notice"]["bind"]["value"]["default"]
+        said["notice"]["slot"]["value"]["default"]
             .as_str()
             .is_some_and(|d| d.contains("echo_gate")),
         "the person is told: {said:?}"
@@ -571,7 +571,7 @@ async fn the_auth_declaration_gates_the_renderer_leg() {
     send_uplink(&mut ws, json!({"dest": "echo_gate", "data": op})).await;
     let again = recv_named(&mut ws, ["auth.required", "notice"]).await;
     assert!(
-        again["notice"]["bind"]["value"]["default"]
+        again["notice"]["slot"]["value"]["default"]
             .as_str()
             .is_some(),
         "refused again after the logout: {again:?}"
@@ -1130,7 +1130,7 @@ async fn a_page_that_needs_a_user_refuses_an_anonymous_navigation() {
     let facts = recv_named(&mut ws, ["auth.required", "notice"]).await;
     assert_eq!(facts["auth.required"]["path"], "/secret");
     assert_eq!(facts["auth.required"]["event"], "location");
-    let notice = facts["notice"]["bind"]["value"]["default"]
+    let notice = facts["notice"]["slot"]["value"]["default"]
         .as_str()
         .unwrap_or_default();
     assert!(
@@ -1152,7 +1152,7 @@ async fn a_path_nobody_serves_is_stated_on_the_notice_rack() {
     )
     .await;
     let (_slot, _name, data) = recv_speech(&mut ws, &["notice"]).await;
-    let notice = data["bind"]["value"]["default"].as_str().unwrap_or_default();
+    let notice = data["slot"]["value"]["default"].as_str().unwrap_or_default();
     assert!(
         notice.contains("/nowhere"),
         "the notice names the path: {notice}"

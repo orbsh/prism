@@ -55,7 +55,7 @@ use crate::Gateway;
 pub const UI_PATH: &str = "/channel";
 
 /// Where this leg puts facts about the CONNECTION: `{device, user}` after connect, a `logout`,
-/// a `login.result`. A layout binds it with `bind: {value: {kind: local, slot: identity}}`;
+/// a `login.result`. A layout binds it with `slot: {value: {name: identity, scope: local}}`;
 /// the event name inside the inject carries which verb it was, so a subscriber that cares can
 /// distinguish and one that does not reads the same fields either way.
 /// The credential, said when it is issued or rotated. Not "identity": the user is the venue's own
@@ -372,7 +372,7 @@ fn frame_data(gw: &Gateway, device: identity::DeviceId) -> Vec<Content<Value>> {
             "data": {
                 "type": "text",
                 "attrs": {"class": ["--user"]},
-                "bind": {"value": {"kind": "default", "default": name}},
+                "slot": {"value": {"default": name}},
             },
         }));
         // WHAT THE NAVIGATION OFFERS: one item per island the frame declares, labelled by the frame
@@ -385,7 +385,7 @@ fn frame_data(gw: &Gateway, device: identity::DeviceId) -> Vec<Content<Value>> {
                     "id": region.booth,
                     "type": "text",
                     "attrs": {"class": ["--nav-item"]},
-                    "bind": {"value": {"kind": "default", "default": region.label}},
+                    "slot": {"value": {"default": region.label}},
                 },
             }));
             // The page a navigation item switches to: the SAME id, holding the region's binding.
@@ -403,19 +403,19 @@ fn frame_data(gw: &Gateway, device: identity::DeviceId) -> Vec<Content<Value>> {
                     // `case`/`placeholder` pair into `frame`: one container, binding optional.)
                     "type": "frame",
                     "attrs": {"class": ["maximize", "col"]},
-                    "bind": {"value": {"kind": "source", "source": format!("{}{}", crate::shell::ISLAND, region.booth)}},
+                    "slot": {"value": {"name": format!("{}{}", crate::shell::ISLAND, region.booth)}},
                     // UNTIL THE BOOTH DRAWS. A `frame` renders its `children` whenever the slot it
                     // mirrors is empty (fluxen ADR-0027), so this is the region's default content —
                     // one canvas, no wrapper: the spinner centres itself.
                     "children": [{
-                        "type": "canvas",
+                        "type": "addon",
                         "url": LOADING_MODULE,
                         "attrs": {"class": ["maximize"]},
-                        // A canvas carries a PAYLOAD or it does not exist: an empty one is
+                        // An addon carries a payload or it does not exist: an empty one is
                         // collapsed and never mounted (fluxen ADR-0012), so a spinner with no
                         // data would be an invisible node. The size rides the payload — the
                         // module's only knob, and the same fact for every region.
-                        "bind": {"value": {"kind": "default", "default": {"size": "32px"}}},
+                        "slot": {"data": {"default": {"size": "32px"}}},
                     }],
                 },
             }));
@@ -1231,13 +1231,13 @@ fn notice_row(data: &Value) -> Value {
         .and_then(Value::as_str)
         .unwrap_or("something went wrong")
         .to_string();
-    // A text node carries no words of its own: what it says comes from its binding (fluxen's
-    // `text` reads `bind["value"]`), which is also why a row can be a text node without the venue
+    // A text node carries no words of its own: what it says comes from `slot.value.default`,
+    // which is also why a row can be a text node without the venue
     // inventing a layout.
     let mut row = json!({
         "id": okm_core::Uuid7::now().to_string(),
         "type": "text",
-        "bind": { "value": { "kind": "default", "default": text } },
+        "slot": { "value": { "default": text } },
     });
     // What a PERSON reads is the text, but the venue attaches facts a PAGE may act on — the idle
     // refusal carries `reason: "idle"` — and dropping them at this seam would make every such
@@ -1386,7 +1386,7 @@ mod tests {
         let content = json!([
             { "action": "append", "slot": "messages", "data": {
                 "id": "7_1", "type": "frame", "attrs": { "selector": "assistant" },
-                "children": [{ "type": "text", "source": { "default": "there" } }],
+                "children": [{ "type": "text", "slot": { "value": { "default": "there" } } }],
             }},
             { "action": "patch", "slot": "messages", "id": "7_1",
               "path": "/children/0/source/default", "op": "append", "value": "!" },

@@ -7,10 +7,8 @@
 # A deployment points `PRISM_SHELL` at its frame; unset, `shell.yaml` is read from beside the
 # executable, so a binary shipped with its frame needs no configuration at all.
 #
-# Bindings are addresses, not modes (fluxen ADR 0031): `source` is where a value comes from,
-# `sink` is where it goes. `scope` says who owns it — `remote` (the default, written by the far
-# side and replayed) or `local` (this page only, dies with the tree) — so it is written only when
-# it is `local`.
+# Channels ride `slot` / `dest` maps (fluxen ADR 0117): a binding names its target with `name`,
+# and `scope` is written only when it is `local`.
 
 type: frame
 attrs:
@@ -32,68 +30,68 @@ children:
       - type: text
         attrs:
           class: [nogrow]
-        source:
-          default: this deployment
+        slot:
+          value:
+            default: this deployment
 
       # 导航：选项由 venue 给（每个 region 一行，label 取自 frame 自己）。点一行既切页
-      # （local 槽 page），也把去向告诉 venue —— 旧写法的 report=island 说的就是"值再
-      # 流出去一次"（ADR 0028：载荷是这次的值本身），现在它是同一个值的写通道：
-      # sink 的地址仍是 island，remote 是缺省，所以只写 slot。
-      - type: select
+      # （local 槽 page），也把去向告诉 venue —— 读本地、写远端，选择落在 page 上，同一份值
+      # 再从 island 这个地址上行，venue 才知道该给哪个 booth 触发 connect。
+      - type: picker
         attrs:
-          horizontal: true
+          dir: row
           class: [main]
-        source:
-          slot: page
-          scope: local
-          path: /data
-          default: gravity-model
-        # 读本地、写远端：选择落在 page 上，同一份值再从 island 这个地址上行，
-        # venue 才知道该给哪个 booth 触发 connect。
-        sink:
-          slot: island
-        options:
-          slot: nav
+        slot:
+          value:
+            name: page
+            scope: local
+            path: /data
+            default: gravity-model
+          options:
+            name: nav
+        dest:
+          value:
+            name: island
 
       - type: frame
         attrs:
           class: [main]
 
       # 消息与设置：右侧的功能都在这一个边栏里展开（贴视口 + 本地切换 = 抽屉）。
-      # 不数未读 —— 未读数要"点一次才算已读"，操作繁琐、实现也要新机制；
-      # 一个按钮打开列表就够了，列表读的是同一个 notice 槽。
       - type: frame
         id: rail
         attrs:
           place: viewport
-          direction: R
+          direction: {h: right, v: center}
           width: min(34rem, 92vw)
+          open: {toggle: false}
         head:
           type: text
           attrs:
             class: [nogrow]
-          source:
-            default: 消息
-        open:
-          toggle: false
+          slot:
+            value:
+              default: 消息
         children:
           # 边栏本体：纵向排列，以后新的功能往下加一节即可。
           - type: frame
             attrs:
               class: [col, gap]
             children:
-              # 通知：每一行都在，过期只是"不上台"（右上角那个 rack 才让行退休）。
+              # 通知：每一行都在，过期只是"不上台"（右上角那个 tiles 才让行退休）。
               - type: tiles
                 attrs:
                   class: [col, gap]
-                source:
-                  slot: notice
+                slot:
+                  value:
+                    name: notice
               # 管理：venue 往 admin 槽里画什么，这里就显示什么；空槽什么也不画。
               - type: frame
                 attrs:
                   class: [col, gap]
-                source:
-                  slot: admin
+                slot:
+                  value:
+                    name: admin
 
       # 设置：登录/登出与设备列表都由 venue 画进 auth 槽，这里只给一个入口。
       - type: frame
@@ -101,24 +99,26 @@ children:
         attrs:
           place: anchor
           class: [nogrow]
+          open: {toggle: false}
         head:
           type: text
-          source:
-            default: 设置
-        open:
-          toggle: false
+          slot:
+            value:
+              default: 设置
         children:
           - type: frame
             attrs:
               class: [col, gap]
-            source:
-              slot: auth
+            slot:
+              value:
+                name: auth
 
       - type: text
         attrs:
           class: [nogrow, --user]
-        source:
-          slot: user
+        slot:
+          value:
+            name: user
 
   # ── 桌面 ────────────────────────────────────────────────────────────────────
   - type: tiles
@@ -127,27 +127,26 @@ children:
       window: {size: 1}
       # 舞台由哪个值决定：本地的 page 槽（导航写、这里读），remote 是缺省所以只写 local。
       step: {slot: page}
-    source:
-      slot: pages
+    slot:
+      value:
+        name: pages
 
   # ── 通知：右上角，一条一行，一次三条，四秒推进一格 ─────────────────────────────
-  # 窗口：舞台一次放三条，计时器每四秒把窗口往后挪一格；离窗的行仍留在槽里（消息列表里看得见）。
-  # 底纹挂在行上（每条通知自己是气泡），所以舞台空了容器什么也画不出来 —— 不需要显隐规则。
-  # 通知窗口：一个贴右上角的 viewport frame（place: viewport + 位置 = 原来的 float），
-  # 显隐由 open 的 notice 布尔槽决定。
   - type: frame
     attrs:
       place: viewport
       right: 1rem
       top: 1rem
       dismiss: false
-    open:
-      slot: notice
+    slot:
+      open:
+        name: notice
     children:
       - type: tiles
         attrs:
           class: [col, jc-end, gap]
           window: {size: 3}
           step: {timer: 4000}
-        source:
-          slot: notice
+        slot:
+          value:
+            name: notice

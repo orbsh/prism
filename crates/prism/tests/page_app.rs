@@ -88,7 +88,7 @@ async fn the_shipped_page_draws_the_path_it_claims() {
     assert_eq!(tree["type"], "frame");
     let heading = &tree["children"][0];
     assert_eq!(heading["type"], "text");
-    assert_eq!(heading["source"], json!({"default": "hello from a booth"}));
+    assert_eq!(heading["slot"], json!({"value": {"default": "hello from a booth"}}));
     assert_eq!(
         heading["attrs"]["class"],
         json!(["heading-1"]),

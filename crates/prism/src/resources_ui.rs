@@ -211,7 +211,7 @@ fn create_page() -> Value {
                 json!({
                     "type": "frame",
                     "attrs": { "class": ["col", "gap"] },
-                    "bind": { "value": { "kind": "source", "source": LIST_SLOT } },
+                    "slot": { "value": { "name": LIST_SLOT } },
                     "children": [],
                 }),
                 refresh_form(),
@@ -284,7 +284,7 @@ fn refresh_form() -> Value {
 }
 
 fn text(body: &str) -> Value {
-    json!({ "type": "text", "bind": { "value": { "kind": "default", "default": body } } })
+    json!({ "type": "text", "slot": { "value": { "default": body } } })
 }
 
 fn notice(body: &str) -> Value {
@@ -296,22 +296,27 @@ fn notice(body: &str) -> Value {
 fn input(field: &str, kind: &str, hint: &str) -> Value {
     json!({
         "type": "input",
-        "bind": { "value": { "kind": "field", "field": field, "type": kind, "default": hint } },
+        "tag": field,
+        "attrs": { "kind": kind },
+        "slot": { "value": { "default": hint } },
     })
 }
 
 /// The submit control: a button IS a form's submit, so a form with no fields still needs one.
 fn button(label: &str) -> Value {
-    json!({ "type": "button", "attrs": { "oneshot": true }, "bind": { "value": { "kind": "submit", "default": label } } })
+    json!({ "type": "button", "attrs": { "oneshot": true }, "slot": { "value": { "default": label } } })
 }
 
 /// One form. `dest` is the BARE event name the page submits to (the venue adds the `ui:` marker on
 /// the way in) — the same rule `auth.rs` follows, so a page never speaks a plane-qualified name.
 fn form(dest: &str, children: Vec<Value>) -> Value {
     json!({
-        "type": "form",
-        "attrs": { "class": ["box", "border", "round", "shadow", "col"] },
-        "bind": { "value": { "kind": "dest", "dest": dest } },
+        "type": "loom",
+        "attrs": {
+            "class": ["box", "border", "round", "shadow", "col"],
+            "submit": ["enter", "button"],
+        },
+        "dest": { "value": { "name": dest } },
         "children": children,
     })
 }

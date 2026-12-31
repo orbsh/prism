@@ -42,7 +42,7 @@ gw.ui_frames(device, ops_of(vec![shell.create()], "shell"));   // ui.rs:710
 gw.ui_frames(device, frame_data(&gw, device));                  // ui.rs:711
 ```
 
-`frame_data()`（`ui.rs:285`）不是配置也不是 booth，是 venue 按这条连接算出来的：`set` 用户位（别名，未绑定就 `短id (guest)`）；对文件里声明的每个 region，`append` 一个导航项（id 是 booth 名，label 来自文件）+ 一个**页容器**，后者的 `bind.source` 是 `island:<booth>`，空着时显示一个 loading canvas。
+`frame_data()`（`ui.rs:285`）不是配置也不是 booth，是 venue 按这条连接算出来的：`set` 用户位（别名，未绑定就 `短id (guest)`）；对文件里声明的每个 region，`append` 一个导航项（id 是 booth 名，label 来自文件）+ 一个**页容器**，后者的 `slot.value.name` 是 `island:<booth>`，空着时显示一个 loading addon。
 
 **第 3 层：连接事件，booth 才开始**
 
@@ -55,7 +55,7 @@ venue 在平面上说 `ui:connect {device, island}`，**哪个 booth 声明了�
 
 **为什么必须是这个顺序**（注释的原话）：区域的槽必须在任何 booth 被要求填之前就存在，因为 booth 的回答是一次 `set` 到那个槽；而 booth 自己画不了外框，因为它持有的是它看不见的其他 booth 的区域。所以：**文件 → 场所的事实 → booth 的画**，三件分开说，而不是一条大帧。
 
-一个容易错过的细节：region 在文件里声明（`regions: [{booth, label}]`），但**没有任何东西从声明里渲染**——venue 遍历 root 树，找出 `bind.source` 以 `island:` 开头的槽才算数（`shell.rs:127`）。声明只提供列表和 label，槽才是真相。
+一个容易错过的细节：region 在文件里声明（`regions: [{booth, label}]`），但**没有任何东西从声明里渲染**——venue 遍历 root 树，找出 `slot.value.name` 以 `island:` 开头的槽才算数（`shell.rs:127`）。声明只提供列表和 label，槽才是真相。
 
 ## 三、登录：三条腿
 

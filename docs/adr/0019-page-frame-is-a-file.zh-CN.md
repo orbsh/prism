@@ -19,7 +19,7 @@
 **外框是运维写的一个文件；区域是以 booth 命名的 slot。**
 
 - `PRISM_SHELL` 指向一个 JSON 文件，内容是一个 accrete 文档。prism 在启动时读它（读不了、或里面是一串动作，都是启动错误，不是静默降级为「没有外框」），并在每条渲染连接上推一个 `create`，其 data 就是该文档——**先于** `ui:connect`，因为用 `set` 回答的 booth 需要一个已经存在的 slot。
-- 区域在该文件里声明为 `{"bind": {"value": {"kind": "source", "source": "island:<booth 类型>"}}}`。slot 名就是地址：没有映射表、没有注册，没有任何会与文件不一致的东西。部署改了 booth 名，改的就是一个字符串。
+- 区域在该文件里声明为 `{"slot": {"value": {"name": "island:<booth 类型>"}}}`。slot 名就是地址：没有映射表、没有注册，没有任何会与文件不一致的东西。部署改了 booth 名，改的就是一个字符串。
 - **前缀是平面的，不是 booth 的。** 被托管时，booth 用**空 slot** 指自己这块界面，内部名字照写裸名（`pages`、`notice`）；视图腿把该 booth 帧里每个 slot 改写成 `island:<页面给它的名字>/<slot>`，其中页面给的名字是事件名的第一段（`ui:gravity-model.layout` ⇒ `gravity-model`）——不是 aura 的 booth 类型，页面不认识引擎。已经写成 `island:…` 的 slot 原样通过：要写进别人的区域，得知道那个名字，而没有 booth 会被告诉它。
 - 平面发出的每一条投递都在顶层带 `shell: true|false`：`true` 表示外框已由平面画出，此时一个 `create` 会替换根节点、把导航和同页其他 island 一起擦掉；`false` 表示照旧由 booth 画整页。
 - **外框的动态面只有两个槽，由平面填。** `user` 放「谁在看」（设备别名，或短 id，未绑定账户时标 `(guest)`），`nav` 放「每个 island 一项」，标签取自外框自己的 `attrs.label`。两者都在每次连接时写入，且都在 `ui:connect` **之前**。两者都是 booth 永远拿不到的事实——身份在每次上行时由服务端解析（ADR-0018），而部署有哪些区域是外框自己的事。

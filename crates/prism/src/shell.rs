@@ -11,7 +11,7 @@
 //!   application speaks.
 //!
 //! The contract with those booths is one convention and no configuration: a region is declared as
-//! `{"bind": {"value": {"kind": "source", "source": "island:<booth type>"}}}`, and the booth of that
+//! `{"slot": {"value": {"name": "island:<booth type>"}}}`, and the booth of that
 //! type writes its surface into that slot. Nothing maps names to booths elsewhere — the slot name IS
 //! the address, which is the same rule the rest of the page follows.
 
@@ -120,9 +120,9 @@ impl Shell {
             match node {
                 Value::Object(map) => {
                     let source = map
-                        .get("bind")
+                        .get("slot")
                         .and_then(|b| b.get("value"))
-                        .and_then(|v| v.get("source"))
+                        .and_then(|v| v.get("name"))
                         .and_then(Value::as_str);
                     if let Some(booth) = source.and_then(|s| s.strip_prefix(ISLAND)) {
                         if !out.iter().any(|r| r.booth == booth) {
@@ -210,11 +210,11 @@ mod tests {
         let file = write(
             &dir,
             r#"{"type": "frame","children":[
-                {"type": "frame","bind":{"value":{"kind":"source","source":"auth"}}},
-                {"type": "frame","bind":{"value":{"kind":"source","source":"island:gravity_turn"}}},
+                {"type": "frame","slot":{"value":{"name":"auth"}}},
+                {"type": "frame","slot":{"value":{"name":"island:gravity_turn"}}},
                 {"type": "frame","children":[
                     {"type": "frame","attrs":{"label":"资源"},
-                     "bind":{"value":{"kind":"source","source":"island:admin"}}}
+                     "slot":{"value":{"name":"island:admin"}}}
                 ]}
             ]}"#,
         );
@@ -262,7 +262,7 @@ mod tests {
         let file = write(
             &dir,
             r#"{"type": "frame","regions":[{"booth":"gravity-model","label":"对话"}],
-                "children":[{"type":"pages","bind":{"value":{"kind":"source","source":"pages"}}}]}"#,
+                "children":[{"type":"tiles","slot":{"value":{"name":"pages"}}}]}"#,
         );
         let shell = Shell::open(&file).unwrap();
         assert_eq!(

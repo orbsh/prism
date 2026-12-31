@@ -322,9 +322,9 @@ async fn answer(ctx: &Ctx, store: FjallStore, envelope: Value) -> anyhow::Result
     Ok(Value::Null)
 }
 
-/// A text node. fluxen reads `bind.value` as the value source; `default` is what it shows.
+/// A text node: `slot.value.default` is what it shows.
 fn text(value: &str) -> Value {
-    json!({ "type": "text", "bind": { "value": { "kind": "default", "default": value } } })
+    json!({ "type": "text", "slot": { "value": { "default": value } } })
 }
 
 /// One form field. `kind` is the INPUT type (`text` | `password` | `number`) — a form's fields become
@@ -332,14 +332,16 @@ fn text(value: &str) -> Value {
 fn input(field: &str, kind: &str, hint: &str) -> Value {
     json!({
         "type": "input",
-        "bind": { "value": { "kind": "field", "field": field, "type": kind, "default": hint } },
+        "tag": field,
+        "attrs": { "kind": kind },
+        "slot": { "value": { "default": hint } },
     })
 }
 
 /// The submit control. fluxen renders a bare button as nothing — a button IS a form's submit, which is
 /// why every screen here is wrapped in a form (a zero-field form submits `{}`).
 fn button(label: &str) -> Value {
-    json!({ "type": "button", "attrs": { "oneshot": true }, "bind": { "value": { "kind": "submit", "default": label } } })
+    json!({ "type": "button", "attrs": { "oneshot": true }, "slot": { "value": { "default": label } } })
 }
 
 /// One form. `dest` is the BARE event name the page submits to (prism adds the `ui:` marker on the
@@ -347,9 +349,12 @@ fn button(label: &str) -> Value {
 /// the event plane.
 fn form(dest: &str, children: Vec<Value>) -> Value {
     json!({
-        "type": "form",
-        "attrs": { "class": ["box", "border", "round", "shadow", "col"] },
-        "bind": { "value": { "kind": "dest", "dest": dest } },
+        "type": "loom",
+        "attrs": {
+            "class": ["box", "border", "round", "shadow", "col"],
+            "submit": ["enter", "button"],
+        },
+        "dest": { "value": { "name": dest } },
         "children": children,
     })
 }

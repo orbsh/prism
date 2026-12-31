@@ -89,7 +89,7 @@ async fn screen_into(ws: &mut WsClient, dest: &str) -> serde_json::Value {
                 continue;
             }
             let node = &op["data"];
-            if node["bind"]["value"]["dest"] == dest {
+            if node["dest"]["value"]["name"] == dest {
                 return node.clone();
             }
         }
@@ -124,7 +124,7 @@ async fn the_booth_draws_the_login_screen_and_the_signed_in_line() {
         "a heading, two fields, a submit"
     );
     assert_eq!(
-        login["children"][2]["bind"]["value"]["type"], "password",
+        login["children"][2]["attrs"]["kind"], "password",
         "the secret is a password field"
     );
 
@@ -143,7 +143,7 @@ async fn the_booth_draws_the_login_screen_and_the_signed_in_line() {
     .await;
     let signed = screen_into(&mut ws, "logout").await;
     assert_eq!(
-        signed["children"][0]["bind"]["value"]["default"],
+        signed["children"][0]["slot"]["value"]["default"],
         "signed in as Ada"
     );
     assert_eq!(
@@ -334,7 +334,7 @@ async fn a_refused_gated_event_opens_the_login_screen() {
 
     let login = screen_into(&mut ws, "login").await;
     assert_eq!(
-        login["children"][0]["bind"]["value"]["default"], "sign in",
+        login["children"][0]["slot"]["value"]["default"], "sign in",
         "the refusal draws the sign-in screen: {login}"
     );
 }

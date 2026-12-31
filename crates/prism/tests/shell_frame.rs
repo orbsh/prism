@@ -33,11 +33,9 @@ const FRAME: &str = r#"{
   "type": "frame",
   "regions": [{"booth": "gravity-model", "label": "对话"}],
   "children": [
-    {"type": "frame", "bind": {"value": {"kind": "source", "source": "auth"}}},
-    {"type": "pages", "bind": {
-      "value": {"kind": "source", "source": "pages"},
-      "select": {"kind": "local", "slot": "page", "path": "/data", "default": "gravity-model"}
-    }}
+    {"type": "frame", "slot": {"value": {"name": "auth"}}},
+    {"type": "tiles", "attrs": {"window": {"size": 1}, "step": {"slot": "page"}},
+     "slot": {"value": {"name": "pages"}}}
   ]
 }"#;
 
@@ -130,7 +128,7 @@ async fn the_frame_is_drawn_from_the_file_before_the_application_is_asked() {
         "the region is declared by the FILE, and the declaration renders nothing"
     );
     assert_eq!(
-        children[1]["type"], "pages",
+        children[1]["type"], "tiles",
         "the body is the pager: rows come from a list slot, never from static children"
     );
 
@@ -145,11 +143,11 @@ async fn the_frame_is_drawn_from_the_file_before_the_application_is_asked() {
         .expect("the venue supplies one row per region");
     assert_eq!(row["data"]["type"], "frame", "{row}");
     assert_eq!(
-        row["data"]["bind"]["value"]["source"], "island:gravity-model",
+        row["data"]["slot"]["value"]["name"], "island:gravity-model",
         "the row mirrors the region's own slot: {row}"
     );
     assert_eq!(
-        row["data"]["children"][0]["type"], "canvas",
+        row["data"]["children"][0]["type"], "addon",
         "the region says something while nothing is drawn in it: {row}"
     );
     assert_eq!(
@@ -220,8 +218,8 @@ async fn a_page_opens_on_the_first_island_and_moves_on_request() {
     const TWO: &str = r#"{
       "type": "frame",
       "children": [
-        {"type": "frame", "bind": {"value": {"kind": "source", "source": "island:alpha"}}},
-        {"type": "frame", "bind": {"value": {"kind": "source", "source": "island:beta"}}}
+        {"type": "frame", "slot": {"value": {"name": "island:alpha"}}},
+        {"type": "frame", "slot": {"value": {"name": "island:beta"}}}
       ]
     }"#;
     let (addr, _gw) = boot(TWO).await;
@@ -328,7 +326,7 @@ async fn the_frame_gets_its_viewer_and_its_navigation() {
     }
 
     let user = user.expect("the frame's viewer arrives on connect");
-    let shown = user["data"]["bind"]["value"]["default"]
+    let shown = user["data"]["slot"]["value"]["default"]
         .as_str()
         .expect("a text node carries the name as its default");
     // A fresh connection is an unbound device: the header says so rather than nothing, because
@@ -345,7 +343,7 @@ async fn the_frame_gets_its_viewer_and_its_navigation() {
     assert_eq!(pages.len(), 1, "one page per island: {pages:?}");
     assert_eq!(pages[0]["data"]["id"], "gravity-model");
     assert_eq!(
-        pages[0]["data"]["bind"]["value"]["source"], "island:gravity-model",
+        pages[0]["data"]["slot"]["value"]["name"], "island:gravity-model",
         "the row shows the region — the frame declared it, the venue supplied the row"
     );
     assert_eq!(
@@ -354,7 +352,7 @@ async fn the_frame_gets_its_viewer_and_its_navigation() {
          static-only `case` is gone, and a row that only carried a name drew nothing)"
     );
     assert_eq!(
-        nav[0]["data"]["bind"]["value"]["default"], "对话",
+        nav[0]["data"]["slot"]["value"]["default"], "对话",
         "the label comes from the FRAME (its attrs.label), not from a table the venue keeps"
     );
 }
